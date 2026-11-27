@@ -247,6 +247,7 @@ class OP3MujocoVecEnv:
         self._air_time = np.zeros((num_envs, len(_FEET_BODIES)), dtype=np.float64)
         self._mirror_ema = np.zeros((num_envs, 3), dtype=np.float64)
         self._phase = np.zeros(num_envs, dtype=np.float64)
+        self._phase_rng = np.random.default_rng(0)
         self._load_ema = np.zeros((num_envs, len(_FEET_BODIES)), dtype=np.float64)
         self._last_qacc = np.zeros((num_envs, self.num_actions), dtype=np.float64)
         self._resample_steps = (
@@ -278,7 +279,8 @@ class OP3MujocoVecEnv:
         self._air_time[i] = 0.0
         self._load_ema[i] = 0.0
         self._mirror_ema[i] = 0.0
-        self._phase[i] = np.random.uniform(0.0, 1.0) if self.gait_clock else 0.0
+        # own generator, so turning the clock on does not shift the draws for commands and reset noise
+        self._phase[i] = self._phase_rng.uniform(0.0, 1.0) if self.gait_clock else 0.0
         self._sample_command(i)
         d.xfrc_applied[:] = 0.0
         self._push_substeps_left[i] = 0
