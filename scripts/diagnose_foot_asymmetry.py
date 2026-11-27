@@ -26,6 +26,8 @@ from op3_rl.mujoco_env import OP3MujocoVecEnv  # noqa: E402
 parser = argparse.ArgumentParser()
 parser.add_argument("--checkpoint", type=str, required=True)
 parser.add_argument("--steps", type=int, default=500)
+parser.add_argument("--gait_clock", action="store_true")
+parser.add_argument("--gait_freq_hz", type=float, default=1.25)
 parser.add_argument("--seed", type=int, default=0)
 parser.add_argument("--obs_normalization", action="store_true", default=True)
 args = parser.parse_args()
@@ -33,7 +35,8 @@ args = parser.parse_args()
 torch.manual_seed(args.seed)
 np.random.seed(args.seed)
 
-env = OP3MujocoVecEnv(num_envs=1, device="cpu", lin_vel_x_range=(0.15, 0.15), ang_vel_z_range=(0.0, 0.0))
+env = OP3MujocoVecEnv(num_envs=1, device="cpu", lin_vel_x_range=(0.15, 0.15), ang_vel_z_range=(0.0, 0.0),
+                      gait_clock=args.gait_clock, gait_freq_hz=args.gait_freq_hz)
 
 train_cfg = {
     "num_steps_per_env": 24,

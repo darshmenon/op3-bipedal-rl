@@ -46,6 +46,8 @@ parser.add_argument("--push_interval_s", type=float, default=None,
                     help="Apply random torso pushes during the replay (default none, as before).")
 parser.add_argument("--push_force_range", type=float, nargs=2, default=(10.0, 30.0), metavar=("MIN", "MAX"))
 parser.add_argument("--push_duration_s", type=float, default=0.1)
+parser.add_argument("--gait_clock", action="store_true", help="Checkpoint was trained with the 74-dim gait-clock observation.")
+parser.add_argument("--gait_freq_hz", type=float, default=1.25)
 args = parser.parse_args()
 
 torch.manual_seed(args.seed)
@@ -59,6 +61,8 @@ env = OP3MujocoVecEnv(
     push_interval_s=args.push_interval_s,
     push_force_range=tuple(args.push_force_range),
     push_duration_s=args.push_duration_s,
+    gait_clock=args.gait_clock,
+    gait_freq_hz=args.gait_freq_hz,
 )
 
 train_cfg = {

@@ -30,6 +30,24 @@ parser.add_argument("--learning_rate", type=float, default=3e-4)
 parser.add_argument("--dof_torques_weight", type=float, default=-1.0e-4)
 parser.add_argument("--feet_air_time_weight", type=float, default=0.125)
 parser.add_argument("--foot_load_asymmetry_weight", type=float, default=0.0)
+parser.add_argument("--gait_symmetry_weight", type=float, default=0.0,
+                    help="NEGATIVE value penalises time-averaged left/right foot-load imbalance. 0 = off.")
+parser.add_argument("--reset_action_std", type=float, default=None,
+                    help="After loading --checkpoint, set the policy action noise std to this (a warm start usually "
+                    "has std ~0.04, too small to explore a different gait).")
+parser.add_argument("--leg_mirror_weight", type=float, default=0.0,
+                    help="NEGATIVE value penalises one leg staying forward while the other stays back. 0 = off.")
+parser.add_argument("--mirror_loss_coeff", type=float, default=0.0,
+                    help="rsl_rl mirror loss: pushes the policy to act as a left/right mirror image of itself "
+                    "(op3_rl/mujoco_symmetry.py). 0 = off.")
+parser.add_argument("--gait_clock", action="store_true",
+                    help="Add sin/cos gait phase to the observation (72 -> 74). A 72-dim --checkpoint is padded: the "
+                    "new input weights start at zero, so the policy begins exactly as the old one.")
+parser.add_argument("--gait_freq_hz", type=float, default=1.25)
+parser.add_argument("--gait_clock_weight", type=float, default=0.0,
+                    help="POSITIVE reward for each foot being on the ground when the clock says it should be.")
+parser.add_argument("--leg_mirror_tau_s", type=float, default=1.5)
+parser.add_argument("--gait_symmetry_tau_s", type=float, default=1.0)
 parser.add_argument(
     "--entropy_coef", type=float, default=0.0,
     help="PPO entropy bonus. Default 0.0 matches this project's own fix for Cassie's harmful "
@@ -98,6 +116,13 @@ env = OP3MujocoVecEnv(
     dof_torques_weight=args.dof_torques_weight,
     feet_air_time_weight=args.feet_air_time_weight,
     foot_load_asymmetry_weight=args.foot_load_asymmetry_weight,
+    gait_symmetry_weight=args.gait_symmetry_weight,
+    gait_symmetry_tau_s=args.gait_symmetry_tau_s,
+    leg_mirror_weight=args.leg_mirror_weight,
+    leg_mirror_tau_s=args.leg_mirror_tau_s,
+    gait_clock=args.gait_clock,
+    gait_freq_hz=args.gait_freq_hz,
+    gait_clock_weight=args.gait_clock_weight,
     lin_vel_x_range=tuple(args.lin_vel_x_range),
     ang_vel_z_range=tuple(args.ang_vel_z_range),
     command_resample_s=args.command_resample_s,
@@ -150,6 +175,15 @@ train_cfg = {
         "lam": 0.95,
         "desired_kl": 0.01,
         "max_grad_norm": 1.0,
+        **(
+            {"symmetry_cfg": {
+                "use_data_augmentation": False,
+                "use_mirror_loss": True,
+                "mirror_loss_coeff": args.mirror_loss_coeff,
+                "data_augmentation_func": "op3_rl.mujoco_symmetry:data_augmentation_func",
+            }}
+            if args.mirror_loss_coeff > 0 else {}
+        ),
     },
 }
 
@@ -169,9 +203,32 @@ runner = OnPolicyRunner(env, train_cfg, log_dir=log_dir, device="cpu")
 
 start_iteration = 0
 if args.checkpoint:
-    runner.load(args.checkpoint)
+    load_path, load_opt = args.checkpoint, True
+    ckpt = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
+    old_obs = ckpt["model_state_dict"]["actor.0.weight"].shape[1]
+    if old_obs != env.num_obs:
+        assert old_obs == 72 and env.num_obs == 74, f"cannot adapt a {old_obs}-dim checkpoint to {env.num_obs} obs"
+        sd = ckpt["model_state_dict"]
+        extra = env.num_obs - old_obs
+        for k in ("actor.0.weight", "critic.0.weight"):
+            sd[k] = torch.cat([sd[k], torch.zeros(sd[k].shape[0], extra)], dim=1)
+        for pre in ("actor_obs_normalizer", "critic_obs_normalizer"):
+            if f"{pre}._mean" in sd:
+                sd[f"{pre}._mean"] = torch.cat([sd[f"{pre}._mean"], torch.zeros(1, extra)], dim=1)
+                for s in ("_var", "_std"):
+                    sd[f"{pre}.{s}"] = torch.cat([sd[f"{pre}.{s}"], torch.ones(1, extra)], dim=1)
+        import tempfile
+        load_path = tempfile.NamedTemporaryFile(suffix=".pt", delete=False).name
+        torch.save(ckpt, load_path)
+        load_opt = False   # optimizer state has the old parameter shapes
+        print(f"[train_ppo_mujoco] padded {old_obs}-dim checkpoint to {env.num_obs} obs (new input weights = 0)")
+    runner.load(load_path, load_optimizer=load_opt)
     start_iteration = runner.current_learning_iteration
     print(f"[train_ppo_mujoco] resumed from {args.checkpoint} at iteration {start_iteration}")
+    if args.reset_action_std is not None:
+        with torch.no_grad():
+            runner.alg.policy.std.fill_(args.reset_action_std)
+        print(f"[train_ppo_mujoco] action std reset to {args.reset_action_std}")
 
 if args.additional_iterations is not None:
     max_iterations = start_iteration + args.additional_iterations

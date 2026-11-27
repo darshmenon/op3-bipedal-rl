@@ -146,6 +146,23 @@ class OP3MujocoVecEnv:
         dof_torques_weight: float = -1.0e-4,
         feet_air_time_weight: float = 0.125,
         foot_load_asymmetry_weight: float = 0.0,
+        # gait_symmetry_weight: NEGATIVE value penalises |L-R|/(L+R) of each foot's load averaged over ~gait_symmetry_tau_s
+        # (an exponential moving average), so normal step-to-step weight shifting is free but one leg doing all the
+        # work is not. 0.0 = off (old behaviour).
+        gait_symmetry_weight: float = 0.0,
+        gait_symmetry_tau_s: float = 1.0,
+        # leg_mirror_weight: NEGATIVE value penalises one leg staying forward while the other stays back. Left/right
+        # joints have mirrored signs, so a symmetric gait has (q_L - default_L) + (q_R - default_R) averaging ~0 for
+        # hip pitch, knee and ankle pitch over ~leg_mirror_tau_s. 0.0 = off.
+        leg_mirror_weight: float = 0.0,
+        leg_mirror_tau_s: float = 1.5,
+        # gait_clock: adds sin/cos of a gait phase to the observation (72 -> 74 dims) and, with gait_clock_weight > 0,
+        # rewards each foot for being on the ground when the clock says it should be (left foot in stance while
+        # sin(2*pi*phase) >= -0.3, right while <= 0.3, so there is a short double-support overlap). Forces the legs to
+        # take turns. Default off: observation and reward are unchanged.
+        gait_clock: bool = False,
+        gait_freq_hz: float = 1.25,
+        gait_clock_weight: float = 0.0,
         reset_noise_scale: float = 0.02,
         # --- training-time randomization, all OFF by default so existing checkpoints/replays behave as before ---
         # command_resample_s: None keeps the old rule (one command per episode, held for the whole episode);
@@ -175,6 +192,13 @@ class OP3MujocoVecEnv:
         self.dof_torques_weight = dof_torques_weight
         self.feet_air_time_weight = feet_air_time_weight
         self.foot_load_asymmetry_weight = foot_load_asymmetry_weight
+        self.gait_symmetry_weight = gait_symmetry_weight
+        self.gait_symmetry_tau_s = gait_symmetry_tau_s
+        self.leg_mirror_weight = leg_mirror_weight
+        self.leg_mirror_tau_s = leg_mirror_tau_s
+        self.gait_clock = gait_clock
+        self.gait_freq_hz = gait_freq_hz
+        self.gait_clock_weight = gait_clock_weight
         self.reset_noise_scale = reset_noise_scale
         self.command_resample_s = command_resample_s
         self.lin_vel_y_range = lin_vel_y_range
@@ -191,6 +215,8 @@ class OP3MujocoVecEnv:
 
         self.num_actions = len(_ALL_JOINTS)
         self.num_obs = 3 + 3 + 3 + 3 + self.num_actions + self.num_actions + self.num_actions  # 72, matches Isaac
+        if self.gait_clock:
+            self.num_obs += 2   # sin, cos of the gait phase
 
         self._joint_qpos_adr = np.array([self.model.joint(name).qposadr[0] for name in _ALL_JOINTS])
         self._joint_qvel_adr = np.array([self.model.joint(name).dofadr[0] for name in _ALL_JOINTS])
@@ -219,6 +245,9 @@ class OP3MujocoVecEnv:
         self.last_actions = torch.zeros(num_envs, self.num_actions, device=self.device)
         self.actions = torch.zeros(num_envs, self.num_actions, device=self.device)
         self._air_time = np.zeros((num_envs, len(_FEET_BODIES)), dtype=np.float64)
+        self._mirror_ema = np.zeros((num_envs, 3), dtype=np.float64)
+        self._phase = np.zeros(num_envs, dtype=np.float64)
+        self._load_ema = np.zeros((num_envs, len(_FEET_BODIES)), dtype=np.float64)
         self._last_qacc = np.zeros((num_envs, self.num_actions), dtype=np.float64)
         self._resample_steps = (
             max(1, int(round(command_resample_s / self.dt))) if command_resample_s else None
@@ -247,6 +276,9 @@ class OP3MujocoVecEnv:
         self.episode_length_buf[i] = 0
         self.last_actions[i] = 0.0
         self._air_time[i] = 0.0
+        self._load_ema[i] = 0.0
+        self._mirror_ema[i] = 0.0
+        self._phase[i] = np.random.uniform(0.0, 1.0) if self.gait_clock else 0.0
         self._sample_command(i)
         d.xfrc_applied[:] = 0.0
         self._push_substeps_left[i] = 0
@@ -312,9 +344,10 @@ class OP3MujocoVecEnv:
         joint_vel = d.qvel[self._joint_qvel_adr]
         cmd = self.commands[i].cpu().numpy()
         last_action = self.last_actions[i].cpu().numpy()
-        return np.concatenate(
-            [base_lin_vel, base_ang_vel, projected_gravity, cmd, joint_pos_rel, joint_vel, last_action]
-        ).astype(np.float32)
+        parts = [base_lin_vel, base_ang_vel, projected_gravity, cmd, joint_pos_rel, joint_vel, last_action]
+        if self.gait_clock:
+            parts.append(np.array([math.sin(2 * math.pi * self._phase[i]), math.cos(2 * math.pi * self._phase[i])]))
+        return np.concatenate(parts).astype(np.float32)
 
     def get_observations(self) -> TensorDict:
         obs = np.stack([self._obs_for(i) for i in range(self.num_envs)])
@@ -358,6 +391,8 @@ class OP3MujocoVecEnv:
             d = self.datas[i]
             rewards[i], dones[i], time_outs[i] = self._reward_and_done(i, actions_np[i])
             applied_torque_abs_max[i] = np.max(np.abs(d.actuator_force[self._actuator_ids]))
+        if self.gait_clock:
+            self._phase = (self._phase + self.gait_freq_hz * self.dt) % 1.0
 
         self.episode_length_buf += 1
         self.last_actions = self.actions.clone()
@@ -459,8 +494,10 @@ class OP3MujocoVecEnv:
 
         feet_air_time_reward = 0.0
         cmd_moving = np.linalg.norm(cmd[:2]) > 0.1
+        contacts = [False] * len(self._feet_body_ids)
         for k, bid in enumerate(self._feet_body_ids):
             in_contact = self._body_in_contact_with_floor(d, bid)
+            contacts[k] = in_contact
             if in_contact:
                 if self._air_time[i, k] > 0.0 and cmd_moving:
                     feet_air_time_reward += self._air_time[i, k] - 0.5
@@ -473,6 +510,28 @@ class OP3MujocoVecEnv:
             foot_forces = [self._foot_contact_force(d, bid) for bid in self._feet_body_ids]
             total_force = max(sum(foot_forces), 1e-6)
             foot_load_asymmetry = abs(foot_forces[0] - foot_forces[1]) / total_force
+
+        gait_symmetry = 0.0
+        if self.gait_symmetry_weight != 0.0:
+            alpha = min(1.0, self.dt / self.gait_symmetry_tau_s)
+            for k, bid in enumerate(self._feet_body_ids):
+                self._load_ema[i, k] += alpha * (self._foot_contact_force(d, bid) - self._load_ema[i, k])
+            if cmd_moving:
+                gait_symmetry = abs(self._load_ema[i, 0] - self._load_ema[i, 1]) / max(self._load_ema[i].sum(), 1e-6)
+
+        clock_match = 0.0
+        if self.gait_clock_weight != 0.0 and cmd_moving:
+            s = math.sin(2 * math.pi * self._phase[i])
+            expected = (s >= -0.3, s <= 0.3)    # (left in stance, right in stance)
+            clock_match = sum(float(contacts[k] == expected[k]) for k in range(2)) / 2.0
+
+        leg_mirror = 0.0
+        if self.leg_mirror_weight != 0.0:
+            dev = joint_pos - self._default_pos
+            asum = dev[[2, 3, 4]] + dev[[8, 9, 10]]   # l/r hip_pitch, knee, ank_pitch (mirrored signs)
+            self._mirror_ema[i] += min(1.0, self.dt / self.leg_mirror_tau_s) * (asum - self._mirror_ema[i])
+            if cmd_moving:
+                leg_mirror = float(np.sum(np.abs(self._mirror_ema[i])))
 
         terminated = self._body_in_contact_with_floor(d, self._torso_body_id) or bool(np.any(np.isnan(d.qpos)))
         time_out = self.episode_length_buf[i].item() + 1 >= self.max_episode_length
@@ -487,6 +546,9 @@ class OP3MujocoVecEnv:
             + -0.01 * action_rate_l2
             + self.feet_air_time_weight * feet_air_time_reward
             + self.foot_load_asymmetry_weight * foot_load_asymmetry
+            + self.gait_symmetry_weight * gait_symmetry
+            + self.leg_mirror_weight * leg_mirror
+            + self.gait_clock_weight * clock_match
             + -1.0 * undesired_contacts
             + -2.5 * flat_orientation_l2
             + -50.0 * float(terminated)
