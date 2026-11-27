@@ -3,103 +3,42 @@
 <p align="center"><img src="demo/op3_walk_demo.gif" alt="OP3 walking and push recovery in MuJoCo" width="320"></p>
 
 PPO-based ROBOTIS OP3 walking in simulation, with a quick MuJoCo replay path
-and an Isaac Lab training track. This README is the reviewer entry point.
+and an Isaac Lab training track.
 
-Read these first:
+> **Submission project.** This repository began as a submission for the RL
+> bipedal locomotion candidate task (`RL_BIPEDAL_LOCOMOTION_CANDIDATE_TASK.md`)
+> and is still being developed afterwards (push curriculum, randomization,
+> longer MuJoCo training). `FINAL_REPORT.md`, `TECHNICAL_SUMMARY.md` and
+> `SUBMISSION_FILES.md` describe the submitted state.
 
-- `FINAL_REPORT.md` - short final result summary.
-- `TECHNICAL_SUMMARY.md` - short implementation/training summary.
-- `SUBMISSION_FILES.md` - files included in the submitted package.
+**Contents:** [Demos](#demos) - [At a Glance](#at-a-glance) -
+[Quick Setup](#quick-setup) - [Run & Teleop](#run-ppo-replay) -
+[Push Recovery](#push-recovery) - [MuJoCo Training](#mujoco-training) -
+[Isaac Lab](docs/ISAAC.md) - [Results](#checkpoint-results) -
+[How It Works](#how-the-robot-walks) - [Limitations](#known-limitations) -
+[Repo Map](#repository-map)
 
-The long Stage 3 / Stage 4 logs are local history only and are not needed in
-the submitted package.
+## Demos
 
-Contents: [Reviewer Path](#reviewer-path) - [At a Glance](#at-a-glance) -
-[How The Robot Walks](#how-the-robot-walks) - [RL Debugging](#rl-debugging) -
-[Quick Setup](#quick-setup) - [Run PPO Replay](#run-ppo-replay) -
-[Keyboard Teleoperation](#keyboard-teleoperation) -
-[Push Recovery](#push-recovery) - [Non-RL Fallback](#non-rl-fallback) -
-[MuJoCo Training](#mujoco-training) - [Isaac Lab Launch](#isaac-lab-launch) -
-[Isaac Training](#isaac-training) - [Isaac Fallback](#isaac-fallback) -
-[Robot Models](#robot-models) - [Checkpoint Results](#checkpoint-results) -
-[Reward Summary](#reward-summary) -
-[Training Duration & Hardware](#training-duration--hardware) -
-[External Code / References](#external-code--references) -
-[Known Limitations](#known-limitations) - [Repository Map](#repository-map)
+| Forward walking | Push recovery | Backward command |
+|:-:|:-:|:-:|
+| <img src="demo/op3_forward_walk.gif" width="240"> | <img src="demo/op3_push_recovery.gif" width="240"> | <img src="demo/op3_backward.gif" width="240"> |
 
-## Reviewer Path
-
-Please test in this order:
-
-1. **MuJoCo first** - fastest path, CPU-friendly, includes the final demo
-   checkpoint, keyboard teleop, and push recovery.
-2. **Isaac Lab second** - task-preferred simulator path, but requires the full
-   Isaac Sim / Isaac Lab GPU setup. The launch commands are included in the
-   Isaac section below.
-
-The MuJoCo path is the recommended first check because it is the easiest way
-to verify the submitted walking policy.
+Full-length videos (recorded in keyboard-teleop mode, see
+[Keyboard Teleoperation](#keyboard-teleoperation)):
+[push recovery, 112s](https://drive.google.com/file/d/1k79SAJhUePLvJHiLouJYHg3SCrTJ2YzH/view) -
+[push recovery, 66s](https://drive.google.com/file/d/1enJFVIh4-Als44BV-0pAoSJOC_-hRHo-/view) -
+[backward, 35s](https://drive.google.com/file/d/1qzYIbD4tANC1o_OIVv5g-hXGavYLQWWD/view).
+Pushes are triggered live with the `p` key. The demos do not include a
+turning segment; see [Known Limitations](#known-limitations).
 
 ## At a Glance
 
-- Demos (`demo/`, recorded in keyboard-teleop mode --
-  see [Keyboard Teleoperation](#keyboard-teleoperation)):
-  - [`op3_push_recovery_demo.mp4`](https://drive.google.com/file/d/1k79SAJhUePLvJHiLouJYHg3SCrTJ2YzH/view) - 112s, forward walking with manually
-    triggered push-recovery shoves.
-  - [`op3_push_recovery_short_demo.mp4`](https://drive.google.com/file/d/1enJFVIh4-Als44BV-0pAoSJOC_-hRHo-/view) - 66s, shorter take of the same.
-  - [`op3_backward_demo.mp4`](https://drive.google.com/file/d/1qzYIbD4tANC1o_OIVv5g-hXGavYLQWWD/view) - 35s, backward command behavior.
 - Main checkpoint: `checkpoints/op3_walk_mujoco_best.pt`.
-- PPO: `rsl_rl` `OnPolicyRunner`.
-- Quick simulator: MuJoCo 3.12.0.
-- Preferred-stack track: Isaac Sim 5.1.0 / Isaac Lab v2.3.2.
-
-The demos show forward walking, push recovery (triggered live via the `p` key
-in keyboard-teleop mode -- visible in the terminal log as `push applied
-(forward shove)`), and backward command behavior. They do not include a
-turning-command segment; see "MuJoCo right/opposite turning is weak" under
-[Known Limitations](#known-limitations).
-
-## How The Robot Walks
-
-The PPO policy is not replaying a fixed animation. It observes the robot state
-each control step and outputs joint-position targets for all 20 actuated OP3
-joints. A PD controller tracks those targets in simulation.
-
-Observation vector, 72 dimensions:
-
-- base linear velocity,
-- base angular velocity,
-- projected gravity / torso orientation,
-- commanded velocity,
-- joint positions,
-- joint velocities,
-- previous action.
-
-Action vector, 20 dimensions:
-
-- target joint-position residuals for all OP3 actuated joints.
-
-The policy learned to move by optimizing velocity tracking, survival, upright
-torso posture, foot air time, smooth actions, and low torque/jerk.
-
-## RL Debugging
-
-Training curves alone were not trusted. Several checkpoints looked good in
-TensorBoard but behaved worse in replay, so final checkpoints were promoted
-only after rollout replay measured survival, displacement, velocity tracking,
-and fall counts.
-
-Important debugging findings:
-
-- Loose velocity tracking let policies stand still and still score well, so
-  the tracking tolerance was tightened.
-- The inherited undesired-contact penalty was too harsh for OP3 and punished
-  recoverable knee/hip touches, so it was reduced.
-- A residual-CPG architecture was tested but plateaued below the plain
-  joint-position PPO result.
-- MuJoCo PPO produced usable walking but with a visible asymmetric gait.
-- Non-RL CPG tuning produced a stable fallback with small forward progress
-  and push recovery, but PPO remains the main locomotion result.
+- PPO via `rsl_rl` `OnPolicyRunner`; MuJoCo 3.12.0 (quick path, CPU-only).
+- Preferred-stack track: Isaac Sim 5.1.0 / Isaac Lab v2.3.2 - see
+  [docs/ISAAC.md](docs/ISAAC.md).
+- Suggested test order: **MuJoCo first** (fast, no GPU), Isaac Lab second.
 
 ## Quick Setup
 
@@ -200,7 +139,13 @@ python3 scripts/view_mujoco_policy.py \
   --mode script
 ```
 
-This scripted sequence includes forward and lateral torso pushes.
+This scripted sequence applies forward torso pushes only;
+`scripts/record_mujoco_demo.py` also applies a lateral and a backward push.
+
+These are small disturbances (25 N for 0.01 s, about 0.08 m/s of velocity
+change on the 3.1 kg robot), and no exported checkpoint was trained with
+pushes. Treat them as a minor-perturbation check, not a push-recovery
+benchmark.
 
 Keyboard push recovery:
 
@@ -219,11 +164,38 @@ substeps (~0.01s at the default timestep), then released back to zero. It's
 always a forward push in the direction of travel -- not sideways, not
 backward, and not scaled by anything you set (no CLI flag controls the
 magnitude in this script, unlike `record_mujoco_demo.py`'s scripted
-sequence, which also includes a lateral push). Each `p` press is
+sequence, which also includes a lateral and a backward push). Each `p` press is
 independent -- you can press it repeatedly to stack disturbances while
 walking.
 
-Isaac push recovery: see [Isaac Lab Launch](#isaac-lab-launch) below.
+Isaac push recovery: see [docs/ISAAC.md](docs/ISAAC.md).
+
+## MuJoCo Training
+
+Train:
+
+```bash
+python3 scripts/train_ppo_mujoco.py \
+  --num_envs 64 --max_iterations 60000 \
+  --experiment_name my_mujoco_run \
+  --lin_vel_x_range -0.2 0.2 \
+  --ang_vel_z_range -0.3 0.3 \
+  --obs_normalization
+```
+
+Training also needs TensorBoard for logging (`pip install tensorboard`).
+
+Resume:
+
+```bash
+python3 scripts/train_ppo_mujoco.py \
+  --num_envs 64 --max_iterations 100000 \
+  --experiment_name my_mujoco_run \
+  --lin_vel_x_range -0.2 0.2 \
+  --ang_vel_z_range -0.3 0.3 \
+  --obs_normalization \
+  --checkpoint logs/my_mujoco_run/model_60000.pt
+```
 
 ## Non-RL Fallback
 
@@ -263,187 +235,65 @@ Latest local fallback checks:
 This is still weaker and slower than the PPO walking policy, but it is a real
 non-RL fallback gait with feedback and push recovery.
 
-Isaac fallback check: see [Isaac Fallback](#isaac-fallback) below.
+Isaac fallback check: see [docs/ISAAC.md](docs/ISAAC.md).
 
-## MuJoCo Training
+## Checkpoint Results
 
-Train:
+| Checkpoint | Simulator | Result |
+|---|---|---|
+| `checkpoints/op3_walk_mujoco_best.pt` | MuJoCo | 23/24 rollouts survived 1000 steps; 91.0% forward tracking; 78.2% backward tracking; 24/24 correct forward/backward sign. |
+| `checkpoints/op3_walk_isaac_best.pt` | Isaac Lab | 127/128 envs survived the full 1000-step narrow forward-command episode. |
+| `checkpoints/op3_walk_isaac_wide_command.pt` | Isaac Lab | Two wide-command replay runs survived at 104/128 and 102/128 envs. |
 
-```bash
-python3 scripts/train_ppo_mujoco.py \
-  --num_envs 64 --max_iterations 60000 \
-  --experiment_name my_mujoco_run \
-  --lin_vel_x_range -0.2 0.2 \
-  --ang_vel_z_range -0.3 0.3 \
-  --obs_normalization
-```
+## How The Robot Walks
 
-Resume:
+The PPO policy is not replaying a fixed animation. It observes the robot state
+each control step and outputs joint-position targets for all 20 actuated OP3
+joints. A PD controller tracks those targets in simulation.
 
-```bash
-python3 scripts/train_ppo_mujoco.py \
-  --num_envs 64 --max_iterations 100000 \
-  --experiment_name my_mujoco_run \
-  --lin_vel_x_range -0.2 0.2 \
-  --ang_vel_z_range -0.3 0.3 \
-  --obs_normalization \
-  --checkpoint logs/my_mujoco_run/model_60000.pt
-```
+Observation vector, 72 dimensions:
 
-## Isaac Lab Launch
+- base linear velocity,
+- base angular velocity,
+- projected gravity / torso orientation,
+- commanded velocity,
+- joint positions,
+- joint velocities,
+- previous action.
 
-Use this path after completing the setup in `SETUP.md`:
+Action vector, 20 dimensions:
 
-```bash
-bash scripts/setup_env.sh
-cd IsaacLab
-```
+- target joint-position residuals for all OP3 actuated joints.
 
-**Every `./isaaclab.sh` command below must run from inside `IsaacLab/`** --
-it isn't in the repo root, so `./isaaclab.sh` on its own fails with
-`bash: ./isaaclab.sh: No such file or directory`. Each block below starts
-with its own `cd IsaacLab` so it works standalone (e.g. pasted into a fresh
-terminal), even if you already ran the `cd` above -- if you're already
-inside `IsaacLab/`, drop that block's leading `cd IsaacLab` line or it'll
-just fail with the same "No such file or directory" (harmless, since you're
-already where it wanted to put you).
+The policy learned to move by optimizing velocity tracking, survival, upright
+torso posture, foot air time, smooth actions, and low torque/jerk.
 
-Isaac numeric replay:
+## RL Debugging
 
-```bash
-cd IsaacLab
-./isaaclab.sh -p ../scripts/diagnose_walk_numeric.py \
-  --checkpoint ../checkpoints/op3_walk_isaac_best.pt \
-  --stage walk_tiny_forward_low_undesired_contact \
-  --num_envs 128 --max_steps 300 \
-  --obs_normalization
-```
+Training curves alone were not trusted. Several checkpoints looked good in
+TensorBoard but behaved worse in replay, so final checkpoints were promoted
+only after rollout replay measured survival, displacement, velocity tracking,
+and fall counts.
 
-Isaac live viewer:
+Important debugging findings:
 
-```bash
-cd IsaacLab
-./isaaclab.sh -p ../scripts/view_ppo_policy.py \
-  --checkpoint ../checkpoints/op3_walk_isaac_best.pt \
-  --stage walk_tiny_forward_low_undesired_contact \
-  --num_envs 1 --max_steps 300 \
-  --obs_normalization
-```
+- Loose velocity tracking let policies stand still and still score well, so
+  the tracking tolerance was tightened.
+- The inherited undesired-contact penalty was too harsh for OP3 and punished
+  recoverable knee/hip touches, so it was reduced.
+- A residual-CPG architecture was tested but plateaued below the plain
+  joint-position PPO result.
+- MuJoCo PPO produced usable walking but with a visible asymmetric gait.
+- Non-RL CPG tuning produced a stable fallback with small forward progress
+  and push recovery, but PPO remains the main locomotion result.
 
-This will look nearly stationary -- that's expected, not a bug.
-`walk_tiny_forward_low_undesired_contact` and
-`walk_easy_rebalanced_low_undesired_contact` both hardcode a tiny
-`lin_vel_x = (0.02, 0.08)` forward-command range in the environment config
-itself (`op3_rl/op3_env_cfg.py`), regardless of which checkpoint you load --
-so swapping to `op3_walk_isaac_wide_command.pt` under this same viewer
-won't look any different; that checkpoint's "wide" range is lateral
-(`lin_vel_y = ±0.1`, not forward speed) and randomized survival difficulty,
-not a faster walk. To see forward walking without the keyboard-focus
-hassle of the teleop script below, pass `--cmd_vel` to override the
-sampled command with a fixed value for the whole run -- no keyboard
-interaction needed, works headless too:
+## Reward Summary
 
-```bash
-cd IsaacLab
-./isaaclab.sh -p ../scripts/view_ppo_policy.py \
-  --checkpoint ../checkpoints/op3_walk_isaac_wide_command.pt \
-  --stage walk_easy_rebalanced_low_undesired_contact \
-  --num_envs 1 --max_steps 600 \
-  --cmd_vel 0.15 0 0 \
-  --obs_normalization
-```
-
-`--cmd_vel LIN_X LIN_Y ANG_Z` also prints `achieved_vel`/`net_disp`
-telemetry alongside `cmd` each step, so you can confirm real tracking
-numerically instead of eyeballing the viewport -- same fields the teleop
-script below prints. Use `op3_walk_isaac_wide_command.pt` here (not
-`op3_walk_isaac_best.pt`), same reasoning as the teleop section below.
-For interactive control instead of a fixed value, use the teleop script,
-which overrides the command from the keyboard live instead of a single
-fixed CLI value.
-
-Isaac keyboard teleop:
-
-```bash
-cd IsaacLab
-./isaaclab.sh -p ../scripts/teleop_play_ppo.py \
-  --checkpoint ../checkpoints/op3_walk_isaac_wide_command.pt \
-  --stage walk_easy_rebalanced_low_undesired_contact \
-  --mode keyboard \
-  --headless false
-```
-
-**How to make it walk forward:**
-
-1. Wait for the Isaac Sim window to finish loading (`[teleop-play] step=0000 ...` lines start printing in the terminal).
-2. Click on the **terminal window** you launched this from -- not the Isaac
-   Sim 3D viewport. Keyboard input is read from the terminal's raw stdin
-   (`termios`/`tty`), not from clicks inside the graphics window, so typing
-   into the viewport (or into an open menu there, e.g. the RTX rendering
-   dropdown) does nothing.
-3. With the terminal focused, press `w`. That overrides the environment's
-   tiny default command (`lin_vel_x` capped at 0.02-0.08 m/s, baked into the
-   env config, unrelated to which checkpoint you load) and commands real
-   forward motion instead. Other keys: `s` stop, `a`/`d` turn, `q` quit.
-4. Check it's actually moving from the printed telemetry, not just the
-   viewport: `[teleop-play] step=... cmd=(+0.060,...) achieved_vel=(...)
-   net_disp=...m`. `achieved_vel`'s first number should track close to
-   `cmd`'s, and `net_disp` (total distance moved) should keep climbing. At
-   0.06 m/s the robot covers only ~0.3m over 5 real-time seconds, so it
-   will look slow even when it's genuinely tracking -- the numbers are the
-   reliable signal, not a glance at the viewport. Add `--max_steps 2000` (or
-   higher) if the default 300-step episode ends before you're done watching.
-
-Use `op3_walk_isaac_wide_command.pt` here, not `op3_walk_isaac_best.pt` --
-it's the checkpoint actually validated on this stage's lateral/randomized
-range, so it tracks an overridden command more reliably. Even so, expect
-imperfect tracking under a held command: this checkpoint was trained
-against periodically-resampled commands, so holding one value fixed for
-hundreds of steps (as this script does) is a harder, out-of-distribution
-test -- see `STAGE4_PPO_TRAINING.md` for the measured numbers.
-
-Isaac push recovery:
-
-```bash
-./isaaclab.sh -p ../scripts/view_ppo_policy.py \
-  --checkpoint ../checkpoints/op3_walk_isaac_best.pt \
-  --stage walk_tiny_forward_low_undesired_contact \
-  --num_envs 1 --max_steps 300 \
-  --push_at_step 100 --push_vel 0.3 --hold_s 10 \
-  --obs_normalization
-```
-
-Wide-command Isaac checkpoint:
-
-```bash
-./isaaclab.sh -p ../scripts/diagnose_walk_numeric.py \
-  --checkpoint ../checkpoints/op3_walk_isaac_wide_command.pt \
-  --stage walk_easy_rebalanced_low_undesired_contact \
-  --num_envs 128 --max_steps 1000 \
-  --obs_normalization
-```
-
-## Isaac Training
-
-```bash
-bash scripts/setup_env.sh
-cd IsaacLab
-./isaaclab.sh -p ../scripts/train_ppo.py \
-  --stage walk_easy_rebalanced_low_undesired_contact \
-  --num_envs 512 --max_iterations 55000 \
-  --experiment_name my_isaac_run \
-  --learning_rate 3e-4 \
-  --dof_torques_weight=-1.0e-4 \
-  --obs_normalization
-```
-
-## Isaac Fallback
-
-```bash
-cd IsaacLab
-./isaaclab.sh -p ../scripts/fallback_gait_controller.py \
-  --num_envs 8 --max_steps 300
-```
+Final reward terms include linear velocity tracking, yaw-rate tracking,
+upright torso orientation, low vertical velocity, low roll/pitch angular
+velocity, torque and joint-acceleration penalties, action-rate penalty, foot
+air-time reward, undesired-contact penalty, alive reward, termination penalty,
+and arm/head joint-deviation penalty.
 
 ## Robot Models
 
@@ -458,22 +308,6 @@ Isaac Lab:
   `ROBOTIS-OP3-Common/op3_description/urdf/robotis_op3.urdf.xacro`.
 - Conversion scripts: `scripts/expand_urdf.sh`,
   `scripts/convert_urdf_to_usd.py`.
-
-## Checkpoint Results
-
-| Checkpoint | Simulator | Result |
-|---|---|---|
-| `checkpoints/op3_walk_mujoco_best.pt` | MuJoCo | 23/24 rollouts survived 1000 steps; 91.0% forward tracking; 78.2% backward tracking; 24/24 correct forward/backward sign. |
-| `checkpoints/op3_walk_isaac_best.pt` | Isaac Lab | 127/128 envs survived the full 1000-step narrow forward-command episode. |
-| `checkpoints/op3_walk_isaac_wide_command.pt` | Isaac Lab | Two wide-command replay runs survived at 104/128 and 102/128 envs. |
-
-## Reward Summary
-
-Final reward terms include linear velocity tracking, yaw-rate tracking,
-upright torso orientation, low vertical velocity, low roll/pitch angular
-velocity, torque and joint-acceleration penalties, action-rate penalty, foot
-air-time reward, undesired-contact penalty, alive reward, termination penalty,
-and arm/head joint-deviation penalty.
 
 ## Training Duration & Hardware
 
@@ -505,8 +339,12 @@ and arm/head joint-deviation penalty.
 
 - The MuJoCo PPO gait has visible left/right asymmetry: one leg tends to lead
   while the other trails. This was measured as contact-load asymmetry, not just
-  a visual impression. Fixing it properly likely needs retraining with a better
-  alternation/contact reward.
+  a visual impression: `op3_walk_mujoco_best.pt` scored 0.915 on foot-load
+  `|L-R|/(L+R)` (0 = symmetric). Six retraining attempts with symmetry
+  penalties (two also with a mirror loss) did not produce a replacement. In the
+  last one, the best candidate reached 0.776 but fell in 2/8 rollouts against
+  0/8 for the current checkpoint. Details:
+  [TECHNICAL_SUMMARY.md](TECHNICAL_SUMMARY.md#gait-symmetry-retraining-attempts).
 - MuJoCo right/opposite turning is weak, and this isn't limited to
   commanded turns: the policy has a systematic positive-yaw bias, so it
   drifts/turns slowly even under a straight-forward (zero yaw-rate)
@@ -517,6 +355,9 @@ and arm/head joint-deviation penalty.
   80% of envs net-positive, all 64 nonzero). Root cause unknown (data
   imbalance, reward-shaping artifact, or something else); fixing it
   properly likely needs more training/reward tuning, not just replay.
+- No exported checkpoint was trained with pushes or domain randomization.
+- The detailed training log and source `logs/` runs behind the checkpoint
+  numbers are not included in this repository.
 - Isaac Lab is heavier to reproduce because it requires the full GPU Isaac Sim
   / Isaac Lab stack.
 - MuJoCo viewer shutdown may print a GLX/GLFW segfault after the viewer closes.
@@ -529,7 +370,8 @@ and arm/head joint-deviation penalty.
 | `op3_rl/` | Environments, robot config, reward helpers |
 | `scripts/` | Training, replay, teleop, push tests, fallback |
 | `checkpoints/` | Exported replay-validated checkpoints |
-| `demo/` | Final demo video |
+| `demo/` | Demo GIFs and videos |
+| `docs/` | Isaac Lab guide, TODO |
 | `ROBOTIS-OP3-Common/` | Provided OP3 source model |
 | `third_party/mujoco_menagerie/robotis_op3/` | Vendored MuJoCo OP3 model |
 | `FINAL_REPORT.md` | Short final result |
