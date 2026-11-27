@@ -42,6 +42,10 @@ parser.add_argument(
     "normalization adds actor/critic normalizer buffers to the policy's state_dict, so loading a "
     "checkpoint trained with a different setting fails with a state_dict key mismatch.",
 )
+parser.add_argument("--push_interval_s", type=float, default=None,
+                    help="Apply random torso pushes during the replay (default none, as before).")
+parser.add_argument("--push_force_range", type=float, nargs=2, default=(10.0, 30.0), metavar=("MIN", "MAX"))
+parser.add_argument("--push_duration_s", type=float, default=0.1)
 args = parser.parse_args()
 
 torch.manual_seed(args.seed)
@@ -52,6 +56,9 @@ env = OP3MujocoVecEnv(
     device="cpu",
     lin_vel_x_range=tuple(args.lin_vel_x_range),
     ang_vel_z_range=tuple(args.ang_vel_z_range),
+    push_interval_s=args.push_interval_s,
+    push_force_range=tuple(args.push_force_range),
+    push_duration_s=args.push_duration_s,
 )
 
 train_cfg = {

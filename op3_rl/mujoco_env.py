@@ -147,6 +147,21 @@ class OP3MujocoVecEnv:
         feet_air_time_weight: float = 0.125,
         foot_load_asymmetry_weight: float = 0.0,
         reset_noise_scale: float = 0.02,
+        # --- training-time randomization, all OFF by default so existing checkpoints/replays behave as before ---
+        # command_resample_s: None keeps the old rule (one command per episode, held for the whole episode);
+        # a number redraws the command every that many seconds of episode time.
+        command_resample_s: float | None = None,
+        lin_vel_y_range: tuple[float, float] = (0.0, 0.0),
+        # push_interval_s: None = no pushes. Otherwise a horizontal force on the torso (random direction, magnitude
+        # drawn from push_force_range in N) is held for push_duration_s, first one and each later gap drawn from
+        # 0.5x to 1.5x the interval. Impulse = force x duration (e.g. 20 N x 0.1 s = 2 N s, ~0.6 m/s on 3.1 kg).
+        push_interval_s: float | None = None,
+        push_force_range: tuple[float, float] = (10.0, 30.0),
+        push_duration_s: float = 0.1,
+        # push_ramp_steps: None = full strength from the start. A number scales the push force linearly from
+        # push_ramp_start (fraction) to 1.0 over that many env.step() calls (one call = one step of every env).
+        push_ramp_steps: int | None = None,
+        push_ramp_start: float = 0.2,
     ):
         self.num_envs = num_envs
         self.device = torch.device(device)
@@ -161,6 +176,14 @@ class OP3MujocoVecEnv:
         self.feet_air_time_weight = feet_air_time_weight
         self.foot_load_asymmetry_weight = foot_load_asymmetry_weight
         self.reset_noise_scale = reset_noise_scale
+        self.command_resample_s = command_resample_s
+        self.lin_vel_y_range = lin_vel_y_range
+        self.push_interval_s = push_interval_s
+        self.push_force_range = push_force_range
+        self.push_duration_s = push_duration_s
+        self.push_ramp_steps = push_ramp_steps
+        self.push_ramp_start = push_ramp_start
+        self.step_calls = 0
 
         self.model = mujoco.MjModel.from_xml_path(str(_MODEL_PATH))
         self.dt = self.model.opt.timestep * _DECIMATION
@@ -197,6 +220,13 @@ class OP3MujocoVecEnv:
         self.actions = torch.zeros(num_envs, self.num_actions, device=self.device)
         self._air_time = np.zeros((num_envs, len(_FEET_BODIES)), dtype=np.float64)
         self._last_qacc = np.zeros((num_envs, self.num_actions), dtype=np.float64)
+        self._resample_steps = (
+            max(1, int(round(command_resample_s / self.dt))) if command_resample_s else None
+        )
+        self._push_countdown = np.zeros(num_envs, dtype=np.int64)    # env steps until the next push starts
+        self._push_substeps_left = np.zeros(num_envs, dtype=np.int64)  # physics substeps the current push has left
+        self._push_force = np.zeros((num_envs, 3), dtype=np.float64)
+        self.pushes_applied = np.zeros(num_envs, dtype=np.int64)     # pushes started, per env (never reset)
 
         for i in range(num_envs):
             self._reset_idx(i)
@@ -217,10 +247,36 @@ class OP3MujocoVecEnv:
         self.episode_length_buf[i] = 0
         self.last_actions[i] = 0.0
         self._air_time[i] = 0.0
-        cmd = np.random.uniform(self.lin_vel_x_range[0], self.lin_vel_x_range[1])
-        self.commands[i, 0] = cmd
+        self._sample_command(i)
+        d.xfrc_applied[:] = 0.0
+        self._push_substeps_left[i] = 0
+        self._schedule_push(i)
+
+    def _sample_command(self, i: int) -> None:
+        # same draw order as before (x, then yaw) so a seeded default run is unchanged; y only drawn if it has a range
+        self.commands[i, 0] = np.random.uniform(self.lin_vel_x_range[0], self.lin_vel_x_range[1])
         self.commands[i, 1] = 0.0
         self.commands[i, 2] = np.random.uniform(self.ang_vel_z_range[0], self.ang_vel_z_range[1])
+        if self.lin_vel_y_range != (0.0, 0.0):
+            self.commands[i, 1] = np.random.uniform(self.lin_vel_y_range[0], self.lin_vel_y_range[1])
+
+    def _schedule_push(self, i: int) -> None:
+        if self.push_interval_s:
+            steps = self.push_interval_s / self.dt * np.random.uniform(0.5, 1.5)
+            self._push_countdown[i] = max(1, int(round(steps)))
+
+    def push_scale(self) -> float:
+        if not self.push_ramp_steps:
+            return 1.0
+        frac = min(1.0, self.step_calls / self.push_ramp_steps)
+        return self.push_ramp_start + (1.0 - self.push_ramp_start) * frac
+
+    def _start_push(self, i: int) -> None:
+        angle = np.random.uniform(0.0, 2.0 * math.pi)
+        mag = np.random.uniform(self.push_force_range[0], self.push_force_range[1]) * self.push_scale()
+        self._push_force[i] = (mag * math.cos(angle), mag * math.sin(angle), 0.0)
+        self._push_substeps_left[i] = max(1, int(round(self.push_duration_s / self.model.opt.timestep)))
+        self.pushes_applied[i] += 1
 
     def reset(self) -> tuple[TensorDict, dict]:
         for i in range(self.num_envs):
@@ -269,6 +325,7 @@ class OP3MujocoVecEnv:
     # Step
     # ------------------------------------------------------------------ #
     def step(self, actions: torch.Tensor):
+        self.step_calls += 1
         self.actions = actions.detach().to(self.device)
         actions_np = self.actions.cpu().numpy()
         targets = self._default_pos[None, :] + _ACTION_SCALE * actions_np
@@ -282,9 +339,20 @@ class OP3MujocoVecEnv:
             d = self.datas[i]
             d.ctrl[self._actuator_ids] = targets[i]
             for _ in range(_DECIMATION):
+                if self._push_substeps_left[i] > 0:
+                    d.xfrc_applied[self._torso_body_id, :3] = self._push_force[i]
+                    self._push_substeps_left[i] -= 1
+                else:
+                    d.xfrc_applied[self._torso_body_id, :3] = 0.0
                 mujoco.mj_step(self.model, d)
 
         list(self._step_pool.map(_physics_step, range(self.num_envs)))
+        if self.push_interval_s:
+            for i in range(self.num_envs):
+                self._push_countdown[i] -= 1
+                if self._push_countdown[i] <= 0:
+                    self._start_push(i)      # takes effect from the next env step
+                    self._schedule_push(i)
 
         for i in range(self.num_envs):
             d = self.datas[i]
@@ -293,6 +361,10 @@ class OP3MujocoVecEnv:
 
         self.episode_length_buf += 1
         self.last_actions = self.actions.clone()
+        if self._resample_steps:
+            for i in range(self.num_envs):
+                if self.episode_length_buf[i] % self._resample_steps == 0:
+                    self._sample_command(i)    # (an env that is about to reset gets a fresh command there anyway)
 
         for i in range(self.num_envs):
             if dones[i] or self.episode_length_buf[i] >= self.max_episode_length:

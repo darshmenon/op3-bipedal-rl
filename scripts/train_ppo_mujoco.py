@@ -65,6 +65,31 @@ parser.add_argument(
     "larger-scale observation entries (joint velocities, etc.) with no normalization to rescale "
     "them onto comparable footing. See STAGE4_PPO_TRAINING.md.",
 )
+parser.add_argument(
+    "--command_resample_s", type=float, default=None,
+    help="Redraw the velocity command every this many seconds of episode time. Default None keeps the old "
+    "rule: one command per episode, held for all 20 s.",
+)
+parser.add_argument(
+    "--lin_vel_y_range", type=float, nargs=2, default=(0.0, 0.0), metavar=("MIN", "MAX"),
+    help="Commanded lateral velocity range (m/s). Default 0 (no lateral command), as before.",
+)
+parser.add_argument(
+    "--push_interval_s", type=float, default=None,
+    help="Mean seconds between random horizontal torso pushes during training. Default None = no pushes, as before.",
+)
+parser.add_argument("--push_force_range", type=float, nargs=2, default=(10.0, 30.0), metavar=("MIN", "MAX"),
+                    help="Push force magnitude range (N).")
+parser.add_argument("--push_duration_s", type=float, default=0.1, help="How long each push is held (s).")
+parser.add_argument("--push_ramp_steps", type=int, default=None,
+                    help="Ramp push force from --push_ramp_start x to 1.0 x over this many env.step() calls "
+                    "(24 per PPO iteration). Default None = full strength from the start.")
+parser.add_argument("--push_ramp_start", type=float, default=0.2)
+parser.add_argument(
+    "--additional_iterations", type=int, default=None,
+    help="With --checkpoint: train this many more iterations from the loaded one, instead of counting up to "
+    "--max_iterations (a loaded checkpoint carries its own iteration number, e.g. 59999).",
+)
 args = parser.parse_args()
 
 env = OP3MujocoVecEnv(
@@ -75,6 +100,13 @@ env = OP3MujocoVecEnv(
     foot_load_asymmetry_weight=args.foot_load_asymmetry_weight,
     lin_vel_x_range=tuple(args.lin_vel_x_range),
     ang_vel_z_range=tuple(args.ang_vel_z_range),
+    command_resample_s=args.command_resample_s,
+    lin_vel_y_range=tuple(args.lin_vel_y_range),
+    push_interval_s=args.push_interval_s,
+    push_force_range=tuple(args.push_force_range),
+    push_duration_s=args.push_duration_s,
+    push_ramp_steps=args.push_ramp_steps,
+    push_ramp_start=args.push_ramp_start,
 )
 
 # Plain-dict rsl_rl config -- deliberately NOT importing op3_rl/ppo_cfg.py's
@@ -126,7 +158,10 @@ print(
     f"dt={env.dt} max_episode_length={env.max_episode_length} max_iterations={max_iterations} "
     f"experiment={experiment_name} dof_torques_weight={args.dof_torques_weight} "
     f"lin_vel_x_range={tuple(args.lin_vel_x_range)} ang_vel_z_range={tuple(args.ang_vel_z_range)} "
-    f"obs_normalization={args.obs_normalization} entropy_coef={args.entropy_coef}"
+    f"obs_normalization={args.obs_normalization} entropy_coef={args.entropy_coef} "
+    f"command_resample_s={args.command_resample_s} lin_vel_y_range={tuple(args.lin_vel_y_range)} "
+    f"push_interval_s={args.push_interval_s} push_force_range={tuple(args.push_force_range)} "
+    f"push_duration_s={args.push_duration_s} push_ramp_steps={args.push_ramp_steps}"
 )
 
 log_dir = str(Path(__file__).resolve().parent.parent / "logs" / experiment_name)
@@ -138,6 +173,8 @@ if args.checkpoint:
     start_iteration = runner.current_learning_iteration
     print(f"[train_ppo_mujoco] resumed from {args.checkpoint} at iteration {start_iteration}")
 
+if args.additional_iterations is not None:
+    max_iterations = start_iteration + args.additional_iterations
 remaining_iterations = max(max_iterations - start_iteration, 0)
 if remaining_iterations == 0:
     print(f"[train_ppo_mujoco] checkpoint already at/past max_iterations={max_iterations}; nothing to do.")
