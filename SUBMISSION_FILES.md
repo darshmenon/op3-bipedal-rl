@@ -5,13 +5,14 @@ zip archive.
 
 ## Submit these
 
-- `README.md` - main reviewer entry point and task checklist.
+- `README.md` - main reviewer entry point.
 - `FINAL_REPORT.md` - short reviewer-friendly summary of the final result.
 - `TECHNICAL_SUMMARY.md` - brief implementation/training summary replacing
   the long stage logs.
 - `SUBMISSION_FILES.md` - this quick checklist.
 - `RL_BIPEDAL_LOCOMOTION_CANDIDATE_TASK.md` - original task brief.
 - `SETUP.md` - Ubuntu 22.04 setup instructions.
+- `docs/` - Isaac Lab guide (linked from `README.md`) and TODO list.
 - `Dockerfile` - reproducible MuJoCo path.
 - `CONCEPTS.md` - observation/action/reward and RL design notes.
 - `op3_rl/` - environment configs, PPO config, robot config, MuJoCo env.
@@ -32,8 +33,8 @@ zip archive.
 
 ## Do not submit these
 
-These are local/generated/heavy files and are already ignored by `.gitignore`
-or should stay untracked:
+These are local/generated/heavy files. `.gitignore` covers only `.venv/` and
+Python caches, so leave the rest untracked by hand:
 
 - `.venv/`
 - `IsaacLab/`
@@ -67,7 +68,7 @@ Suggested staging command:
 ```bash
 git add README.md FINAL_REPORT.md TECHNICAL_SUMMARY.md SUBMISSION_FILES.md \
     RL_BIPEDAL_LOCOMOTION_CANDIDATE_TASK.md SETUP.md Dockerfile \
-    CONCEPTS.md \
+    CONCEPTS.md docs \
     op3_rl scripts tests benchmarks checkpoints demo robot \
     ROBOTIS-OP3-Common third_party/mujoco_menagerie/robotis_op3
 ```

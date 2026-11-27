@@ -1,8 +1,9 @@
 # Technical Summary
 
-This is the short replacement for the long stage logs. It summarizes the
-implementation and training evidence without requiring the reviewer to read
-`STAGE3_PPO_SMOKE_TEST.md` or `STAGE4_PPO_TRAINING.md`.
+This is the short replacement for the long stage logs. Those logs
+(`STAGE3_PPO_SMOKE_TEST.md`, `STAGE4_PPO_TRAINING.md`) are not included in
+this repository, so the replay numbers below are reported results whose raw
+evidence is not in the repo.
 
 ## Pipeline Smoke Test
 
@@ -68,12 +69,16 @@ MuJoCo checkpoint in keyboard-teleop mode.
 
 ## Recovery Evidence
 
-Recovery is demonstrated in two ways:
+None of the exported checkpoints was trained with pushes: `push_robot` is
+disabled in every Isaac stage they came from, and the MuJoCo environment had
+no push code when its checkpoint was trained. Walking stages randomize the
+velocity command and apply small reset pose/velocity noise (MuJoCo: small
+joint-angle noise).
 
-- During training, randomized pushes and randomized initial conditions were
-  included in the Isaac Lab environment.
-- During evaluation, the MuJoCo demo applies push disturbances to the torso;
-  the robot recovers and continues walking.
+During evaluation, the MuJoCo demo applies small torso pushes (25 N for
+0.01 s, about 0.08 m/s of velocity change on the 3.1 kg robot) and the robot
+keeps walking. This shows tolerance to a minor disturbance, not trained or
+stress-tested push recovery.
 
 ## Negative Results And Limitations
 
@@ -89,8 +94,46 @@ Recovery is demonstrated in two ways:
   the push, 8/8 alive at the end, and 0/8 falling after the push. This is
   slower and weaker than PPO, but it is a real feedback fallback rather than
   a fixed animation.
-- MuJoCo turning is not fully bidirectional; it tends to turn one direction
-  more reliably.
-- The MuJoCo gait has measurable left/right load asymmetry.
+- Turning is not reliable: the MuJoCo checkpoint drifts toward positive yaw
+  whatever the commanded sign, and the Isaac wide-command checkpoint shows a
+  positive yaw bias too.
+- The MuJoCo gait is lopsided (foot-load `|L-R|/(L+R)` 0.915, 0 = symmetric).
+  Six retraining attempts did not produce a replacement (see below).
 - Isaac Lab is heavier to reproduce because it requires the Isaac Sim GPU
   stack, while MuJoCo is the simplest reproduction path.
+
+## Gait Symmetry Retraining Attempts
+
+All six used MuJoCo with 16 envs. "Load" and "leg" are the weights
+`gait_symmetry_weight` and `leg_mirror_weight`.
+
+| Run | Warm start | Settings | How it ended (last iteration) | Evaluation |
+|---|---|---|---|---|
+| 1 | current checkpoint | load -2.0; action std 0.15; entropy 0.001; pushes; forward 0.1 to 0.3 m/s | stopped by hand (60179) | none recorded |
+| 2 | current checkpoint | load -2.0, leg -4.0; std 0.1; entropy 0.001 | completed (65998) | 65998: 8/8 falls, imbalance 0.734 |
+| 3 | current checkpoint | load -0.4, leg -0.6; std 0.05 | completed (63998) | 60950: 0/8 falls, imbalance 0.923; 62250: imbalance 0.924; none recorded for 63998 |
+| 4 | run 3 at 62250 | load -2.0, leg -2.0; std 0.05 | stopped by hand (62635) | 62350: 0/8 falls, imbalance 0.933 |
+| 5 | run 3 at 62250 | load -0.4, leg -0.6; mirror loss 4.0; std 0.05 | stopped by hand (62526) | none recorded |
+| 6 | run 3 at 62250 | load -0.4, leg -0.6; mirror loss 0.4; std 0.05 | stopped on low swap (62700) | see below |
+
+Unless listed, entropy was 0, there were no pushes, forward commands were 0.1
+to 0.25 m/s and yaw commands -0.3 to 0.3 rad/s.
+
+Falls come from one replay of 8 envs x 1000 steps (seed 1000, forward 0.1 to
+0.25 m/s, yaw -0.3 to 0.3, no pushes). Imbalance comes from a single 500-step
+rollout at 0.15 m/s (`scripts/diagnose_foot_asymmetry.py`), so it is a rough
+figure, especially for a policy that falls.
+
+Run 6 was compared with the current checkpoint in the same replay. Speed error
+is the mean absolute difference between achieved and commanded forward speed.
+
+| Checkpoint | Falls | Speed error (m/s) | Imbalance |
+|---|---|---|---|
+| current | 0/8 | 0.022 | 0.915 |
+| run 6, 62500 | 2/8 | 0.036 | 0.776 |
+| run 6, 62600 | 4/8 | 0.063 | 0.835 |
+| run 6, 62650 | 3/8 | 0.068 | 0.906 |
+| run 6, 62700 | 4/8 | 0.070 | 0.923 |
+
+The current checkpoint was kept. The run logs and result files are not included
+in this repository.

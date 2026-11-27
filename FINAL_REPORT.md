@@ -54,7 +54,7 @@ python3 scripts/view_mujoco_policy.py \
 ```
 
 Isaac Lab setup and training/evaluation commands are documented in
-`SETUP.md` and `README.md`.
+`SETUP.md` and `docs/ISAAC.md`.
 
 ## Controller
 
@@ -64,8 +64,11 @@ Isaac Lab setup and training/evaluation commands are documented in
   gravity, commanded velocity, joint positions, joint velocities, and previous
   action.
 - Control mode: joint-position targets tracked by PD control.
-- Recovery: randomized pushes during Isaac training, randomized resets, and
-  explicit push-recovery segments in the MuJoCo demo.
+- Recovery: none of the exported checkpoints was trained with pushes
+  (`push_robot` is disabled in every Isaac stage they came from, and the
+  MuJoCo environment had no push code when its checkpoint was trained).
+  Recovery evidence is limited to small torso pushes applied during MuJoCo
+  playback (25 N for 0.01 s, about 0.08 m/s of velocity change).
 
 ## Robot Models
 
@@ -78,20 +81,22 @@ Isaac Lab setup and training/evaluation commands are documented in
 
 ## Main Limitations
 
-- The MuJoCo checkpoint turns in one direction more reliably than the other;
-  the demo's turning segment should not be interpreted as full bidirectional
-  yaw tracking.
+- The MuJoCo checkpoint does not track the yaw command's direction: replay
+  found a positive achieved yaw rate for positive and negative commands. The
+  demo videos do not include a turning segment.
 - The Isaac wide-command checkpoint has good randomized-command numeric replay
-  survival, but its older scripted turning/lateral validation became stale
-  after the checkpoint was promoted.
-- The MuJoCo gait is not perfectly symmetric; measured contact-load asymmetry
-  remains.
+  survival, but turning is not validated: scripted turn segments ran without a
+  fall, yet yaw tracking was unreliable and a 64-env zero-command check showed
+  a positive yaw bias.
+- The MuJoCo gait is clearly lopsided: foot-load `|L-R|/(L+R)` is 0.915
+  (0 = symmetric). Six later symmetry retraining attempts did not produce a
+  replacement; see `TECHNICAL_SUMMARY.md`.
 - Isaac Lab reproduction is heavier than MuJoCo because it requires the full
   Isaac Sim / Isaac Lab GPU environment.
 
 ## Where To Read More
 
-- `README.md` - main reviewer entry point and complete checklist.
+- `README.md` - main reviewer entry point.
 - `SUBMISSION_FILES.md` - exact files/folders to submit or omit.
 - `CONCEPTS.md` - observation, action, reward, actuator assumptions.
-- `TECHNICAL_SUMMARY.md` - full training history and negative results.
+- `TECHNICAL_SUMMARY.md` - training summary and negative results.

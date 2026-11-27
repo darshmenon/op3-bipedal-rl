@@ -5,7 +5,7 @@
 # scripts/replay_validate_mujoco.py, scripts/record_mujoco_demo.py) --
 # the pure-Python, CPU-friendly half of this project, and the source of
 # the best-validated checkpoint (checkpoints/op3_walk_mujoco_best.pt) and
-# the demo video (demo/op3_walk_demo.mp4).
+# the demo videos (demo/*.mp4).
 #
 # The Isaac Lab track (op3_rl/op3_env_cfg.py, scripts/train_ppo.py) is
 # NOT containerized here: Isaac Sim/Isaac Lab is a multi-GB Omniverse
@@ -21,9 +21,8 @@
 #       --checkpoint checkpoints/op3_walk_mujoco_best.pt --num_envs 8 --steps 1000 \
 #       --lin_vel_x_range -0.2 0.2 --ang_vel_z_range -0.3 0.3 --obs_normalization
 # Run (record the demo video -- OSMesa software rendering, ~1 fps, works in
-# this plain image with no GPU; the actual demo/op3_walk_demo.mp4 was
-# recorded via MUJOCO_GL=egl hardware rendering on the host instead, ~250x
-# faster, which this base image does not have the NVIDIA/EGL userspace
+# this plain image with no GPU; MUJOCO_GL=egl hardware rendering on the
+# host is ~250x faster, which this base image does not have the NVIDIA/EGL userspace
 # libraries for -- rebuild FROM an nvidia/cuda base image and add
 # nvidia-container-toolkit + --gpus all for that path):
 #   docker run --rm -v "$PWD/demo:/app/demo" op3-mujoco \

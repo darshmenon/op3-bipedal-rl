@@ -34,7 +34,7 @@ GPU on this machine: NVIDIA RTX 3500 Ada Laptop GPU, 12GB VRAM.
 ## Reproducing
 
 ```bash
-cd robotis_op3_bipedal_candidate_task
+cd op3-bipedal-rl
 bash scripts/setup_env.sh
 bash scripts/verify_env.sh
 ```

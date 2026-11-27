@@ -239,9 +239,9 @@ different residual-gait route for the one-week deadline:
 
 ## Current Deliverables Status
 
-This section is a snapshot; `README.md`'s "Submission checklist" and
-"Bonus checklist" tables are the authoritative, actively-maintained
-status trackers — check those for the current state, not this file.
+This section is a snapshot. See `FINAL_REPORT.md` and `README.md` ("Known
+Limitations") for results and limitations. `STAGE4_PPO_TRAINING.md`, cited
+here, is not included in this repository.
 
 | Deliverable | Current status |
 |---|---|
@@ -250,7 +250,7 @@ status trackers — check those for the current state, not this file.
 | Train/resume script | Present: `scripts/train_ppo.py` and `scripts/train_ppo_resilient.sh` |
 | Evaluation/playback script | Present: `scripts/play_ppo.py`, `scripts/diagnose_walk_numeric.py`, `scripts/evaluate_checkpoint_performance.py` |
 | Demo video | Present: `demo/op3_push_recovery_demo.mp4` + `demo/op3_push_recovery_short_demo.mp4` (MuJoCo track, keyboard-teleop) — forward walking with manually triggered push-recovery; `demo/op3_backward_demo.mp4` — backward-command behavior |
-| README/report contents | Present across `README.md`, `CONCEPTS.md`, and `STAGE4_PPO_TRAINING.md` |
+| README/report contents | Present across `README.md`, `CONCEPTS.md`, `FINAL_REPORT.md`, and `TECHNICAL_SUMMARY.md` |
 
 ## Current Bonus Status
 
@@ -258,8 +258,8 @@ status trackers — check those for the current state, not this file.
 |---|---|
 | Keyboard teleoperation for forward/stop/turn | Helper present: `scripts/teleop_play_ppo.py --mode keyboard`; the command-override code path is validated via `--mode script` (no falls through forward/stop/turn-left/turn-right), but a live interactive keyboard session hasn't been run |
 | Command-conditioned policy for different speeds | Validated: forward AND backward command tracking on `checkpoints/op3_walk_mujoco_best.pt` (91.0%/78.2%, 24/24 correct direction); forward demoed in `demo/op3_push_recovery_demo.mp4`, backward demoed in `demo/op3_backward_demo.mp4` |
-| Turning behavior | Validated: `checkpoints/op3_walk_isaac_wide_command.pt` survives scripted forward/turn-left/turn-right sequence with no falls (`scripts/teleop_play_ppo.py --mode script`) |
-| Push recovery demo | Present: `demo/op3_push_recovery_demo.mp4` and `demo/op3_push_recovery_short_demo.mp4`, forward-shove push recovery triggered live via keyboard teleop (`p` key), policy recovers and continues walking |
+| Turning behavior | Not validated: `checkpoints/op3_walk_isaac_wide_command.pt` ran a scripted forward/turn-left/turn-right sequence with no falls, but yaw tracking was unreliable (positive yaw bias on both tracks) |
+| Push recovery demo | Present: `demo/op3_push_recovery_demo.mp4` and `demo/op3_push_recovery_short_demo.mp4`, forward-shove push recovery triggered live via keyboard teleop (`p` key), policy keeps walking. Small push (25 N for 0.01 s); the checkpoint was not trained with pushes |
 | TensorBoard/logging | Present: TensorBoard event files and per-run `run_manifest.json` |
 | Dockerfile/devcontainer | Present for the MuJoCo track: `Dockerfile`; Isaac Lab track uses `SETUP.md`'s native path instead (documented reason in the Dockerfile) |
 | Exported trained checkpoint | Present, both tracks: `checkpoints/op3_walk_mujoco_best.pt`, `checkpoints/op3_walk_isaac_best.pt`, `checkpoints/op3_walk_isaac_wide_command.pt` |

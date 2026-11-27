@@ -20,6 +20,12 @@ Each case defines:
 - max replay steps
 - pass/fail thresholds
 
+Current state: `stand_best_danger_zone` is the only case whose checkpoint is
+in this repository. `walk_best_smoke` (`checkpoints/op3_walk_best.pt`),
+`rebalanced_candidate` and `latest_rollout48_regression_check` (files under
+`logs/`) point to checkpoints that are not included, and none of the exported
+walking checkpoints has a case yet.
+
 ## Run
 
 From the repo root:

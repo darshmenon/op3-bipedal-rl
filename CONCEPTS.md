@@ -127,14 +127,13 @@ This section (residual-CPG action architecture) was this project's
 implemented and tried (`walk_tiny_forward_cpg_residual` and several
 variants including phase-observation and fine-physics combinations) and
 plateaued at episode length 23-33 -- far worse than what actually ended up
-working. The checkpoint this project's `checkpoints/op3_walk_isaac_best.pt`
-and `checkpoints/op3_walk_mujoco_best.pt` come from instead use the plain
-(non-residual, non-CPG) `OP3WalkTinyForwardEnvCfg`/`OP3WalkEasyRebalancedEnvCfg`
-reward set (the table below, *without* the extra `base_height_l2`/
-`feet_slide` terms this specific historical variant added), warm-started
-from a converged stand-stage checkpoint, plus one fix on top: cutting
-`undesired_contacts` from Isaac Lab's inherited `-1.0` to `-0.2` (see
-`STAGE4_PPO_TRAINING.md`'s "Overnight run" section for why and the result).
+working. `checkpoints/op3_walk_isaac_best.pt` instead uses the plain
+(non-residual, non-CPG) tiny-forward reward set (the table below, *without*
+the extra `base_height_l2`/`feet_slide` terms this specific historical
+variant added), warm-started from a stand-stage checkpoint, plus one fix on
+top: cutting `undesired_contacts` from Isaac Lab's inherited `-1.0` to `-0.2`.
+`checkpoints/op3_walk_mujoco_best.pt` is a separate MuJoCo lineage trained in
+`op3_rl/mujoco_env.py`, not from these Isaac configs.
 Keeping this section for the historical record and because the analysis
 in it is still accurate -- just noting the actual winning path was
 different from this section's prediction.
@@ -235,24 +234,28 @@ limits → recalled datasheet numbers → this).
 
 ## Domain randomization & recovery (task brief's "recovery" requirement)
 
-All inherited unchanged from Isaac Lab's default `EventCfg` — not added
-specially for OP3, since the defaults already satisfy the brief:
+Isaac Lab's default `EventCfg` defines these events, but OP3's configs
+disable or neutralize most of them (`op3_rl/op3_env_cfg.py`). State for the
+stages the exported checkpoints came from:
 
-| Event | Mode | What it randomizes |
+| Event | State | Effect |
 |---|---|---|
-| `physics_material` | startup | foot/body friction and restitution |
-| `add_base_mass` / `base_com` | startup | torso mass and center-of-mass offset |
-| `reset_base` | on reset | initial pose (incl. yaw) and velocity |
-| `reset_robot_joints` | on reset | initial joint positions |
-| `push_robot` | every 10-15s during an episode | a velocity-kick disturbance |
-| `base_velocity` command | per-episode | a freshly sampled target velocity to track |
+| `physics_material` | inherited | fixed friction (single-value ranges), not randomized |
+| `add_base_mass` / `base_com` | disabled | none |
+| `reset_base` | zeroed in stand, scaled down in walking stages | small initial pose and velocity noise (walking only) |
+| `reset_robot_joints` | scale fixed at 1.0 | no joint randomization |
+| `push_robot` | disabled | no pushes |
+| `base_velocity` command | inherited resampling | a sampled target velocity to track (zero in stand) |
 
-This covers the brief's recovery requirement via randomized pushes during
-training and randomized initial pose/velocity. Not implemented: explicit
-actuator-latency or motor-strength randomization (not required given the
-above already satisfies the "and/or" list in the brief).
+So no exported checkpoint was trained with pushes or domain randomization.
+The brief's recovery item rests on small external pushes during MuJoCo
+evaluation. The MuJoCo environment now has optional push and command
+resampling settings (off by default), added after the exported checkpoint was
+trained. Not implemented: actuator-latency or motor-strength randomization.
 
-## Current open problem: static balance, not a training-duration issue
+## Historical problem: static balance (early training)
+
+This was written before the exported walking checkpoints existed.
 
 A standalone diagnostic (`scripts/diagnose_static_balance.py` — no policy,
 zero action, zero disturbance, just PD holding the configured standing

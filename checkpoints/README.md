@@ -5,8 +5,11 @@ peaks are not reliable (this project found real instances of reward/episode
 length climbing for thousands of iterations then declining again with
 continued training). Every checkpoint here was verified by replaying it
 against real behavior (falls, displacement, velocity tracking), not just
-picked by iteration number. See `STAGE4_PPO_TRAINING.md` for the full
-evidence trail.
+picked by iteration number.
+
+The full training log (`STAGE4_PPO_TRAINING.md`) and the source `logs/` runs
+named below are not included in this repository, so these numbers cannot be
+traced from the repo alone. None of these checkpoints was trained with pushes.
 
 ## `op3_walk_mujoco_best.pt`
 
@@ -81,9 +84,10 @@ evidence trail.
 - This is a different, complementary result to `op3_walk_isaac_best.pt`,
   not a replacement: still somewhat lower survival than that narrow-
   command checkpoint's 99%, but capable of the full velocity/yaw command
-  range instead of one narrow forward speed — and validated for turning
-  and lateral movement specifically (`STAGE4_PPO_TRAINING.md`'s
-  teleop-script sections).
+  range instead of one narrow forward speed. Turning is not validated:
+  scripted turn segments ran without a fall, but yaw tracking was unreliable
+  and a 64-env zero-command check found a positive yaw bias (+0.0579 rad/s,
+  51/64 envs).
 - Load with `rsl_rl`'s `OnPolicyRunner.load()` against
   `op3_rl/op3_env_cfg.py::OP3WalkEasyRebalancedLowUndesiredContactEnvCfg`,
   `actor_obs_normalization=True`.
@@ -94,8 +98,8 @@ evidence trail.
 - Stage: `stand` (zero velocity command, survival-focused curriculum stage)
 - Validated: 11.7% danger-zone failure rate (15/128 envs fallen by step 50,
   `diagnose_walk_numeric.py --stage stand --num_envs 128 --max_steps 150`)
-- Trained with `learning_rate=3e-4` (not this project's default `1e-3`) —
-  see `STAGE4_PPO_TRAINING.md` for why this matters: the lower learning
+- Trained with `learning_rate=3e-4` (not this project's default `1e-3`):
+  the lower learning
   rate meaningfully reduced checkpoint-to-checkpoint variance versus the
   default, which swung as widely as 9%-37.5% failure rate with no
   curriculum change at all.
@@ -107,8 +111,6 @@ evidence trail.
 ## `op3_walk_pre_reward_v2_iter21450.pt`
 
 Preserved backup of a pre-reward-v2 run's state, not a "best" claim — kept
-for reference. See `STAGE4_PPO_TRAINING.md` for the context this was
-backed up under.
+for reference.
 
-Will be updated as better-validated checkpoints are found — see
-`STAGE4_PPO_TRAINING.md` for the current state of walk-stage training.
+Will be updated as better-validated checkpoints are found.
