@@ -50,6 +50,11 @@ parser.add_argument("--gait_swing_load_weight", type=float, default=0.0,
                     help="NEGATIVE value penalises load on the foot the gait clock says should be swinging.")
 parser.add_argument("--progress_weight", type=float, default=0.0,
                     help="Reward for forward velocity as a fraction of the command (capped at 1). 0 = off.")
+parser.add_argument("--overshoot_weight", type=float, default=0.0,
+                    help="NEGATIVE value penalises forward speed beyond the command, as a fraction of it. 0 = off.")
+parser.add_argument("--yaw_drift_weight", type=float, default=0.0,
+                    help="NEGATIVE value penalises the time-averaged yaw rate error (rad/s). 0 = off.")
+parser.add_argument("--yaw_drift_tau_s", type=float, default=1.0)
 parser.add_argument("--leg_mirror_tau_s", type=float, default=1.5)
 parser.add_argument("--gait_symmetry_tau_s", type=float, default=1.0)
 parser.add_argument(
@@ -129,6 +134,9 @@ env = OP3MujocoVecEnv(
     gait_clock_weight=args.gait_clock_weight,
     gait_swing_load_weight=args.gait_swing_load_weight,
     progress_weight=args.progress_weight,
+    overshoot_weight=args.overshoot_weight,
+    yaw_drift_weight=args.yaw_drift_weight,
+    yaw_drift_tau_s=args.yaw_drift_tau_s,
     lin_vel_x_range=tuple(args.lin_vel_x_range),
     ang_vel_z_range=tuple(args.ang_vel_z_range),
     command_resample_s=args.command_resample_s,

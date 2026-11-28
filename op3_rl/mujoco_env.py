@@ -170,6 +170,14 @@ class OP3MujocoVecEnv:
         # exp() tracking term it still has a slope when the robot is standing still. Motion against the command is not
         # capped: with a lower cap, creeping forward and snapping back would earn reward while going nowhere. 0.0 = off.
         progress_weight: float = 0.0,
+        # overshoot_weight: NEGATIVE value penalises forward speed beyond the command, as a fraction of the command
+        # (twice the commanded speed = 1.0). 0.0 = off.
+        overshoot_weight: float = 0.0,
+        # yaw_drift_weight: NEGATIVE value penalises |yaw rate - commanded yaw rate| (rad/s) averaged over
+        # ~yaw_drift_tau_s, so the sway of each step is nearly free but turning nobody asked for is not. Linear, so it
+        # keeps a slope where the tight exp() yaw tracking term is flat. 0.0 = off.
+        yaw_drift_weight: float = 0.0,
+        yaw_drift_tau_s: float = 1.0,
         reset_noise_scale: float = 0.02,
         # --- training-time randomization, all OFF by default so existing checkpoints/replays behave as before ---
         # command_resample_s: None keeps the old rule (one command per episode, held for the whole episode);
@@ -200,6 +208,9 @@ class OP3MujocoVecEnv:
         self.feet_air_time_weight = feet_air_time_weight
         self.foot_load_asymmetry_weight = foot_load_asymmetry_weight
         self.progress_weight = progress_weight
+        self.overshoot_weight = overshoot_weight
+        self.yaw_drift_weight = yaw_drift_weight
+        self.yaw_drift_tau_s = yaw_drift_tau_s
         self.gait_symmetry_weight = gait_symmetry_weight
         self.gait_symmetry_tau_s = gait_symmetry_tau_s
         self.leg_mirror_weight = leg_mirror_weight
@@ -255,6 +266,7 @@ class OP3MujocoVecEnv:
         self.actions = torch.zeros(num_envs, self.num_actions, device=self.device)
         self._air_time = np.zeros((num_envs, len(_FEET_BODIES)), dtype=np.float64)
         self._mirror_ema = np.zeros((num_envs, 3), dtype=np.float64)
+        self._yaw_err_ema = np.zeros(num_envs, dtype=np.float64)
         self._phase = np.zeros(num_envs, dtype=np.float64)
         self._phase_rng = np.random.default_rng(0)
         self._load_ema = np.zeros((num_envs, len(_FEET_BODIES)), dtype=np.float64)
@@ -288,6 +300,7 @@ class OP3MujocoVecEnv:
         self._air_time[i] = 0.0
         self._load_ema[i] = 0.0
         self._mirror_ema[i] = 0.0
+        self._yaw_err_ema[i] = 0.0
         # own generator, so turning the clock on does not shift the draws for commands and reset noise
         self._phase[i] = self._phase_rng.uniform(0.0, 1.0) if self.gait_clock else 0.0
         self._sample_command(i)
@@ -546,6 +559,16 @@ class OP3MujocoVecEnv:
         if self.progress_weight != 0.0 and abs(cmd[0]) > 0.02:
             progress = float(min(base_lin_vel[0] / cmd[0], 1.0))
 
+        overshoot = 0.0
+        if self.overshoot_weight != 0.0 and abs(cmd[0]) > 0.02:
+            overshoot = float(max(base_lin_vel[0] / cmd[0] - 1.0, 0.0))
+
+        yaw_drift = 0.0
+        if self.yaw_drift_weight != 0.0:
+            alpha = min(1.0, self.dt / self.yaw_drift_tau_s)
+            self._yaw_err_ema[i] += alpha * (base_ang_vel[2] - cmd[2] - self._yaw_err_ema[i])
+            yaw_drift = float(abs(self._yaw_err_ema[i]))
+
         leg_mirror = 0.0
         if self.leg_mirror_weight != 0.0:
             dev = joint_pos - self._default_pos
@@ -572,6 +595,8 @@ class OP3MujocoVecEnv:
             + self.gait_clock_weight * clock_match
             + self.gait_swing_load_weight * swing_load
             + self.progress_weight * progress
+            + self.overshoot_weight * overshoot
+            + self.yaw_drift_weight * yaw_drift
             + -1.0 * undesired_contacts
             + -2.5 * flat_orientation_l2
             + -50.0 * float(terminated)
