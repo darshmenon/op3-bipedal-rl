@@ -88,9 +88,10 @@ Isaac Lab setup and training/evaluation commands are documented in
   survival, but turning is not validated: scripted turn segments ran without a
   fall, yet yaw tracking was unreliable and a 64-env zero-command check showed
   a positive yaw bias.
-- The MuJoCo gait is clearly lopsided: foot-load `|L-R|/(L+R)` is 0.915
-  (0 = symmetric). Six later symmetry retraining attempts did not produce a
-  replacement; see `TECHNICAL_SUMMARY.md`.
+- The MuJoCo gait is clearly lopsided: at 0.15 m/s forward the left foot is on
+  the ground 17% of the time and the right foot 76% (mean load 6.1 N against
+  24.6 N). Later symmetry retraining attempts did not produce a replacement;
+  see `TECHNICAL_SUMMARY.md`.
 - Isaac Lab reproduction is heavier than MuJoCo because it requires the full
   Isaac Sim / Isaac Lab GPU environment.
 

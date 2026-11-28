@@ -97,8 +97,8 @@ stress-tested push recovery.
 - Turning is not reliable: the MuJoCo checkpoint drifts toward positive yaw
   whatever the commanded sign, and the Isaac wide-command checkpoint shows a
   positive yaw bias too.
-- The MuJoCo gait is lopsided (foot-load `|L-R|/(L+R)` 0.915, 0 = symmetric).
-  Six retraining attempts did not produce a replacement (see below).
+- The MuJoCo gait is lopsided (left/right time on the ground 17% / 76%).
+  Retraining attempts have not produced a replacement (see below).
 - Isaac Lab is heavier to reproduce because it requires the Isaac Sim GPU
   stack, while MuJoCo is the simplest reproduction path.
 
@@ -121,8 +121,16 @@ to 0.25 m/s and yaw commands -0.3 to 0.3 rad/s.
 
 Falls come from one replay of 8 envs x 1000 steps (seed 1000, forward 0.1 to
 0.25 m/s, yaw -0.3 to 0.3, no pushes). Imbalance comes from a single 500-step
-rollout at 0.15 m/s (`scripts/diagnose_foot_asymmetry.py`), so it is a rough
+rollout at 0.15 m/s (`scripts/diagnose_foot_asymmetry.py` as it was then), so it is a rough
 figure, especially for a policy that falls.
+
+**Correction:** the "imbalance" figures here average `|L-R|/(L+R)` at each
+instant. A normal alternating walk also scores high on that, because one foot
+is in the air, so they do not measure left/right symmetry and must not be read
+as such. Comparing each foot's average load over the rollout, the current
+checkpoint (about 6 N left, 24 N right) is less lopsided than run 6 at 62500
+(2.8 N left, 24.7 N right), although the instantaneous figure suggested the
+opposite.
 
 Run 6 was compared with the current checkpoint in the same replay. Speed error
 is the mean absolute difference between achieved and commanded forward speed.

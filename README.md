@@ -338,12 +338,10 @@ Isaac Lab:
 ## Known Limitations
 
 - The MuJoCo PPO gait has visible left/right asymmetry: one leg tends to lead
-  while the other trails. This was measured as contact-load asymmetry, not just
-  a visual impression: `op3_walk_mujoco_best.pt` scored 0.915 on foot-load
-  `|L-R|/(L+R)` (0 = symmetric). Six retraining attempts with symmetry
-  penalties (two also with a mirror loss) did not produce a replacement. In the
-  last one, the best candidate reached 0.776 but fell in 2/8 rollouts against
-  0/8 for the current checkpoint. Details:
+  while the other trails. Over four 0.15 m/s forward rollouts,
+  `op3_walk_mujoco_best.pt` had its left foot on the ground 17% of the time
+  and its right foot 76%, with mean loads of 6.1 N and 24.6 N. Retraining
+  attempts with symmetry rewards have not produced a replacement. Details:
   [TECHNICAL_SUMMARY.md](TECHNICAL_SUMMARY.md#gait-symmetry-retraining-attempts).
 - MuJoCo right/opposite turning is weak, and this isn't limited to
   commanded turns: the policy has a systematic positive-yaw bias, so it

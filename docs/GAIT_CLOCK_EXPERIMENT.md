@@ -80,6 +80,10 @@ Replay old and new with 8 envs x 1000 steps for seeds 1000, 1001 and 1002
 (24 episodes each), forward 0.1 to 0.25 m/s, yaw -0.3 to 0.3, no pushes. Run
 `diagnose_foot_asymmetry.py` for seeds 0, 1 and 2.
 
+Note: the script now reports per-foot average load, time on ground, forward
+speed and a verdict. Its "load imbalance" compares the two average loads, so it
+is not the instant-by-instant ratio the 0.6 threshold below was written for.
+
 Keep the new checkpoint only if all hold:
 
 - falls are no more than the old checkpoint's,
