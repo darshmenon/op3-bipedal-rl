@@ -59,3 +59,9 @@ def test_yaw_average_is_cleared_on_reset():
     env._yaw_err_ema[0] = 1.0
     env._reset_idx(0)
     assert env._yaw_err_ema[0] == 0.0
+
+
+def test_small_commands_do_not_blow_up_the_speed_terms():
+    # 0.2 m/s of sway at a 0.03 m/s command: scaled by 0.1 m/s, not by the command
+    assert np.allclose(_term("overshoot_weight", [0.2] * 3, [0.0] * 3, command=0.03), 1.7, atol=1e-5)
+    assert np.allclose(_term("progress_weight", [-0.2] * 3, [0.0] * 3, command=0.03), -2.0, atol=1e-5)

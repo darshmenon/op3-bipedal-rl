@@ -555,13 +555,14 @@ class OP3MujocoVecEnv:
                 if swinging:
                     swing_load = min(1.0, self._foot_contact_force(d, self._feet_body_ids[k]) / weight_n)
 
-        progress = 0.0
-        if self.progress_weight != 0.0 and abs(cmd[0]) > 0.02:
-            progress = float(min(base_lin_vel[0] / cmd[0], 1.0))
-
-        overshoot = 0.0
-        if self.overshoot_weight != 0.0 and abs(cmd[0]) > 0.02:
-            overshoot = float(max(base_lin_vel[0] / cmd[0] - 1.0, 0.0))
+        # speed along the commanded direction, as a fraction of the command; small commands are scaled by 0.1 m/s so
+        # that ordinary sway at a near-zero command cannot produce huge terms
+        progress = overshoot = 0.0
+        if abs(cmd[0]) > 0.02:
+            along = base_lin_vel[0] * math.copysign(1.0, cmd[0])
+            scale = max(abs(cmd[0]), 0.1)
+            progress = float(min(along, abs(cmd[0])) / scale)
+            overshoot = float(max(along - abs(cmd[0]), 0.0) / scale)
 
         yaw_drift = 0.0
         if self.yaw_drift_weight != 0.0:
