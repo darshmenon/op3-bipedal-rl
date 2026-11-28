@@ -143,9 +143,8 @@ with torch.inference_mode():
             prev_contact[i] = cur_contact
             quat = d.qpos[3:7]
             lin_vel_w = d.qvel[0:3]
-            ang_vel_w = d.qvel[3:6]
             base_lin_vel = env._quat_rotate_inverse(quat, lin_vel_w)
-            base_ang_vel = env._quat_rotate_inverse(quat, ang_vel_w)
+            base_ang_vel = d.qvel[3:6].copy()  # already in the body frame
             achieved_vel_sum[i] += base_lin_vel[0]
             achieved_ang_vel_sum[i] += base_ang_vel[2]
 

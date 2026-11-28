@@ -346,9 +346,8 @@ class OP3MujocoVecEnv:
         d = self.datas[i]
         quat = d.qpos[3:7]
         lin_vel_w = d.qvel[0:3]
-        ang_vel_w = d.qvel[3:6]
         base_lin_vel = self._quat_rotate_inverse(quat, lin_vel_w)
-        base_ang_vel = self._quat_rotate_inverse(quat, ang_vel_w)
+        base_ang_vel = d.qvel[3:6].copy()  # a free joint's angular velocity is already in the body frame
         gravity_w = np.array([0.0, 0.0, -1.0])
         projected_gravity = self._quat_rotate_inverse(quat, gravity_w)
         joint_pos_rel = d.qpos[self._joint_qpos_adr] - self._default_pos
@@ -467,9 +466,8 @@ class OP3MujocoVecEnv:
         d = self.datas[i]
         quat = d.qpos[3:7]
         lin_vel_w = d.qvel[0:3]
-        ang_vel_w = d.qvel[3:6]
         base_lin_vel = self._quat_rotate_inverse(quat, lin_vel_w)
-        base_ang_vel = self._quat_rotate_inverse(quat, ang_vel_w)
+        base_ang_vel = d.qvel[3:6].copy()  # a free joint's angular velocity is already in the body frame
         gravity_w = np.array([0.0, 0.0, -1.0])
         projected_gravity = self._quat_rotate_inverse(quat, gravity_w)
 
