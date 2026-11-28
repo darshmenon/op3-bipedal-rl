@@ -163,6 +163,13 @@ class OP3MujocoVecEnv:
         gait_clock: bool = False,
         gait_freq_hz: float = 1.25,
         gait_clock_weight: float = 0.0,
+        # gait_swing_load_weight: NEGATIVE value penalises body weight carried by the foot the clock says should be
+        # swinging (0..1 of robot weight). Unlike the contact match above it scales with load. 0.0 = off.
+        gait_swing_load_weight: float = 0.0,
+        # progress_weight: rewards forward velocity as a fraction of the commanded one, capped at 1. Unlike the tight
+        # exp() tracking term it still has a slope when the robot is standing still. Motion against the command is not
+        # capped: with a lower cap, creeping forward and snapping back would earn reward while going nowhere. 0.0 = off.
+        progress_weight: float = 0.0,
         reset_noise_scale: float = 0.02,
         # --- training-time randomization, all OFF by default so existing checkpoints/replays behave as before ---
         # command_resample_s: None keeps the old rule (one command per episode, held for the whole episode);
@@ -192,6 +199,7 @@ class OP3MujocoVecEnv:
         self.dof_torques_weight = dof_torques_weight
         self.feet_air_time_weight = feet_air_time_weight
         self.foot_load_asymmetry_weight = foot_load_asymmetry_weight
+        self.progress_weight = progress_weight
         self.gait_symmetry_weight = gait_symmetry_weight
         self.gait_symmetry_tau_s = gait_symmetry_tau_s
         self.leg_mirror_weight = leg_mirror_weight
@@ -199,6 +207,7 @@ class OP3MujocoVecEnv:
         self.gait_clock = gait_clock
         self.gait_freq_hz = gait_freq_hz
         self.gait_clock_weight = gait_clock_weight
+        self.gait_swing_load_weight = gait_swing_load_weight
         self.reset_noise_scale = reset_noise_scale
         self.command_resample_s = command_resample_s
         self.lin_vel_y_range = lin_vel_y_range
@@ -527,6 +536,18 @@ class OP3MujocoVecEnv:
             expected = (s >= -0.3, s <= 0.3)    # (left in stance, right in stance)
             clock_match = sum(float(contacts[k] == expected[k]) for k in range(2)) / 2.0
 
+        swing_load = 0.0
+        if self.gait_swing_load_weight != 0.0 and cmd_moving:
+            s = math.sin(2 * math.pi * self._phase[i])
+            weight_n = float(np.sum(self.model.body_mass)) * 9.81
+            for k, swinging in enumerate((s < -0.3, s > 0.3)):    # (left, right)
+                if swinging:
+                    swing_load = min(1.0, self._foot_contact_force(d, self._feet_body_ids[k]) / weight_n)
+
+        progress = 0.0
+        if self.progress_weight != 0.0 and abs(cmd[0]) > 0.02:
+            progress = float(min(base_lin_vel[0] / cmd[0], 1.0))
+
         leg_mirror = 0.0
         if self.leg_mirror_weight != 0.0:
             dev = joint_pos - self._default_pos
@@ -551,6 +572,8 @@ class OP3MujocoVecEnv:
             + self.gait_symmetry_weight * gait_symmetry
             + self.leg_mirror_weight * leg_mirror
             + self.gait_clock_weight * clock_match
+            + self.gait_swing_load_weight * swing_load
+            + self.progress_weight * progress
             + -1.0 * undesired_contacts
             + -2.5 * flat_orientation_l2
             + -50.0 * float(terminated)
