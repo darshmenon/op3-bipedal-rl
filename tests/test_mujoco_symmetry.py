@@ -39,3 +39,24 @@ def test_mirror_matches_physics():
     o0 = torch.from_numpy(env._obs_for(0)); o1 = torch.from_numpy(env._obs_for(1))
     err = (ms.mirror_obs(o0) - o1).abs().max().item()
     assert err < 0.05, err
+
+
+def test_mirror_matches_physics_with_gait_clock():
+    np.random.seed(0); torch.manual_seed(0)
+    env = OP3MujocoVecEnv(num_envs=2, device="cpu", lin_vel_x_range=(0.15, 0.15), ang_vel_z_range=(0.2, 0.2),
+                          reset_noise_scale=0.1, gait_clock=True)
+    _mirror_state(env, env.datas[0], env.datas[1])
+    env.commands[1] = env.commands[0] * torch.tensor([1.0, -1.0, -1.0])
+    env.last_actions[0] = torch.randn(20) * 0.3
+    env.last_actions[1] = ms.mirror_actions(env.last_actions[0])
+    env._phase[0] = 0.2
+    env._phase[1] = 0.7     # mirrored gait: half a period ahead
+    o0 = torch.from_numpy(env._obs_for(0)); o1 = torch.from_numpy(env._obs_for(1))
+    assert o0.shape == (74,)
+    assert torch.allclose(ms.mirror_obs(o0), o1, atol=1e-4)
+    for _ in range(5):
+        a = torch.randn(1, 20) * 0.3
+        env.step(torch.cat([a, ms.mirror_actions(a)], dim=0))
+    o0 = torch.from_numpy(env._obs_for(0)); o1 = torch.from_numpy(env._obs_for(1))
+    err = (ms.mirror_obs(o0) - o1).abs().max().item()
+    assert err < 0.05, err

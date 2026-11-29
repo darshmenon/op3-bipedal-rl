@@ -1,4 +1,5 @@
-"""Left/right mirror map for the OP3 MuJoCo env's 72-dim observation and 20-dim action, for rsl_rl's mirror loss.
+"""Left/right mirror map for the OP3 MuJoCo env's observation (72 dims, 74 with the gait clock) and 20-dim action,
+for rsl_rl's mirror loss.
 
 Mirror = reflection across the sagittal plane (y -> -y). Every left/right joint pair has mirrored axes, so a mirrored
 joint is the other side's joint with its sign flipped (checked against the default pose and, in
@@ -23,10 +24,13 @@ def _joint_map() -> tuple[np.ndarray, np.ndarray]:
     return perm, sign       # head_pan (18) maps to itself with sign -1 (yaw)
 
 
-def _obs_map() -> tuple[np.ndarray, np.ndarray]:
+def _obs_map(num_obs: int = 72) -> tuple[np.ndarray, np.ndarray]:
+    if num_obs not in (72, 74):
+        raise ValueError(f"no mirror map for a {num_obs}-dim observation")
     jp, js = _joint_map()
-    perm = np.arange(72)
-    sign = np.ones(72)
+    perm = np.arange(num_obs)
+    sign = np.ones(num_obs)
+    sign[72:] = -1.0        # gait clock sin, cos: the mirrored gait is half a period ahead
     sign[0:12] = [1, -1, 1,   -1, 1, -1,   1, -1, 1,   1, -1, -1]  # lin vel, ang vel, gravity, command (vx, vy, wz)
     for block in (12, 32, 52):                                      # joint pos, joint vel, previous action
         perm[block:block + 20] = block + jp
@@ -34,12 +38,15 @@ def _obs_map() -> tuple[np.ndarray, np.ndarray]:
     return perm, sign
 
 
-_OBS_PERM, _OBS_SIGN = _obs_map()
+_OBS_MAPS = {n: _obs_map(n) for n in (72, 74)}
 _ACT_PERM, _ACT_SIGN = _joint_map()
 
 
 def mirror_obs(x: torch.Tensor) -> torch.Tensor:
-    return x[..., torch.as_tensor(_OBS_PERM, device=x.device)] * torch.as_tensor(_OBS_SIGN, dtype=x.dtype, device=x.device)
+    if x.shape[-1] not in _OBS_MAPS:
+        raise ValueError(f"no mirror map for a {x.shape[-1]}-dim observation")
+    perm, sign = _OBS_MAPS[x.shape[-1]]
+    return x[..., torch.as_tensor(perm, device=x.device)] * torch.as_tensor(sign, dtype=x.dtype, device=x.device)
 
 
 def mirror_actions(a: torch.Tensor) -> torch.Tensor:
