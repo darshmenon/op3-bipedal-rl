@@ -38,6 +38,19 @@ python3 scripts/view_walking_teacher.py --vx 0.15 --wz 0.0
 python3 scripts/eval_walking_teacher.py --set x_gain=0.8 --set ramp_s=0
 ```
 
+### Behaviour cloning student
+
+<p align="center"><img src="demo/op3_student_walk.gif" alt="Neural policy cloned from the classical controller, walking in MuJoCo" width="420"></p>
+
+A neural policy trained by behaviour cloning on the controller
+(`scripts/distill_walking_teacher.py`, MuJoCo only, forward, backward and
+turning). It passed the same 21-run check as the controller; pushes have not been
+tested. [Video](demo/op3_student_walk.mp4).
+
+```bash
+python3 scripts/view_walking_teacher.py --policy checkpoints/op3_walk_mujoco_student_bc.pt
+```
+
 ## At a Glance
 
 - Main checkpoint: `checkpoints/op3_walk_mujoco_best.pt`.
