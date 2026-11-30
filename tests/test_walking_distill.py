@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 import torch
+from tensordict import TensorDict
 
 try:
     import rsl_rl  # noqa: F401
@@ -27,3 +28,19 @@ def test_collect_and_train():
     last = wd.train_actor(net, x, y, epochs=20, batch=64)
     assert last < 0.5 * first
     _, _, _ = collector.collect(5, net)
+
+
+def test_frozen_normalizer_keeps_its_statistics():
+    net = wd.make_network()
+    obs = TensorDict({"policy": torch.randn(32, wd.NUM_OBS) * 3 + 5}, batch_size=[32])
+    net.train()
+    before = net.actor_obs_normalizer._mean.clone()
+    net.update_normalization(obs)
+    assert not torch.equal(before, net.actor_obs_normalizer._mean)      # normally it moves
+    wd.freeze_observation_normalizers(net)
+    frozen = (net.actor_obs_normalizer._mean.clone(), net.critic_obs_normalizer._mean.clone(),
+              net.actor_obs_normalizer.count.clone())
+    net.update_normalization(obs)
+    assert torch.equal(frozen[0], net.actor_obs_normalizer._mean)
+    assert torch.equal(frozen[1], net.critic_obs_normalizer._mean)
+    assert torch.equal(frozen[2], net.actor_obs_normalizer.count)

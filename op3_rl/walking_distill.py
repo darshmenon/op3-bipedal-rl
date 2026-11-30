@@ -89,3 +89,11 @@ def train_actor(net: ActorCritic, x: torch.Tensor, y: torch.Tensor, epochs: int 
 def set_seed(seed: int) -> None:
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def freeze_observation_normalizers(policy) -> None:
+    """Stop rsl_rl's PPO from updating the observation normalizers while it collects rollouts.
+
+    PPO calls policy.update_normalization(obs) on every step, which moves the mean and variance the loaded actor was
+    fitted with. The saved statistics stay as they are and are still applied to the inputs."""
+    policy.update_normalization = lambda obs: None

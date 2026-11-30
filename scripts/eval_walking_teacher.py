@@ -92,11 +92,21 @@ def main() -> int:
     ap.add_argument("--policy", help="score this checkpoint instead of the controller")
     args = ap.parse_args()
     torch.set_num_threads(1)
-    over = {k: float(v) for k, v in (s.split("=", 1) for s in args.set)}
+    over = {}
+    for item in args.set:
+        name, sep, value = item.partition("=")
+        try:
+            if not sep:
+                raise ValueError
+            over[name] = float(value)
+        except ValueError:
+            ap.error(f"--set expects NAME=NUMBER, got {item!r}")
     unknown = set(over) - {f.name for f in fields(WalkParams)}
     if unknown:
         ap.error(f"unknown parameter(s): {sorted(unknown)}")
     params = WalkParams(**over)
+    if args.policy and not Path(args.policy).is_file():
+        ap.error(f"policy checkpoint not found: {args.policy}")
     student = load_policy(args.policy) if args.policy else None
     runs = [rollout(params, x, w, s, student=student, push_interval_s=4.0 if args.pushes else None) for x, w in COMMANDS for s in args.seeds]
     summary = summarize(runs)

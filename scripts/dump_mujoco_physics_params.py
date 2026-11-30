@@ -19,7 +19,8 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-_MODEL_PATH = Path("/home/asimov/mujoco_menagerie/robotis_op3/scene.xml")
+_VENDORED = Path(__file__).resolve().parent.parent / "third_party" / "mujoco_menagerie" / "robotis_op3" / "scene.xml"
+_MODEL_PATH = _VENDORED if _VENDORED.exists() else Path("/home/asimov/mujoco_menagerie/robotis_op3/scene.xml")
 
 _ALL_JOINTS = [
     "l_hip_yaw", "l_hip_roll", "l_hip_pitch", "l_knee", "l_ank_pitch", "l_ank_roll",

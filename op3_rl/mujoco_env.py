@@ -80,6 +80,11 @@ _UNDESIRED_CONTACT_BODIES = ["l_hip_pitch_link", "l_knee_link", "r_hip_pitch_lin
 _TORSO_BODY = "body_link"
 
 _ACTION_SCALE = 0.3
+# Known behaviour, deliberately unchanged because the saved PPO checkpoints depend on it: with zero action (targets =
+# the default pose) the robot does not stand. Measured on 3 seeds, one env, no commands: the torso is at 0.318 m and
+# upright at step 0, tips to about 50 degrees by step 24 (0.48 s) and the episode terminates at step 31-35 (0.62-0.70 s).
+# The ankles tilt the feet about 17 degrees against the torso. stance_start=True starts from the walking controller's
+# stance instead, which stands (tests/test_walking_teacher.py).
 _EFFORT_LIMIT = 5.0  # matches forcerange in op3.xml / effort_limit_sim in op3_robot_cfg.py -- not raised
 _EPISODE_LENGTH_S = 20.0
 # Control-frequency-matched to Isaac Lab's sim.dt=0.005s * decimation=4 =
@@ -202,6 +207,8 @@ class OP3MujocoVecEnv:
         push_ramp_steps: int | None = None,
         push_ramp_start: float = 0.2,
     ):
+        if num_envs < 1:
+            raise ValueError(f"num_envs must be at least 1, got {num_envs}")
         self.num_envs = num_envs
         self.device = torch.device(device)
         self.cfg = {

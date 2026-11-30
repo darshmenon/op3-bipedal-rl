@@ -10,6 +10,7 @@ Usage:
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -83,6 +84,13 @@ parser.add_argument(
     "heading tracking, matching Isaac's walk_easy_rebalanced stage.",
 )
 parser.add_argument(
+    "--freeze_obs_normalizer", action="store_true",
+    help="With --obs_normalization: keep the loaded observation mean/std fixed during training instead of letting "
+    "PPO update them every step. Default off. The first fine-tune from the classical walking controller "
+    "(op3_ppo_teacher_20261130) collapsed after the actor was unfrozen while these statistics moved; "
+    "this isolates that suspect.",
+)
+parser.add_argument(
     "--obs_normalization", action="store_true",
     help="Enable rsl_rl's empirical (running mean/std) observation normalization. Default off, "
     "matching op3_rl/ppo_cfg.py's Isaac Lab config exactly -- but replay-validating "
@@ -125,6 +133,10 @@ parser.add_argument("--critic_warmup_iterations", type=int, default=0,
                     help="With --checkpoint: train only the critic (and observation statistics) for this many "
                     "iterations first, so an untrained value function cannot pull the loaded policy around.")
 args = parser.parse_args()
+if args.freeze_obs_normalizer and not (args.obs_normalization and args.checkpoint):
+    parser.error("--freeze_obs_normalizer needs --obs_normalization and --checkpoint (nothing to freeze otherwise)")
+if args.checkpoint and not os.path.isfile(args.checkpoint):
+    parser.error(f"checkpoint not found: {args.checkpoint}")
 
 env = OP3MujocoVecEnv(
     num_envs=args.num_envs,
@@ -254,6 +266,10 @@ if args.checkpoint:
         load_opt = False   # optimizer state has the old parameter shapes
         print(f"[train_ppo_mujoco] padded {old_obs}-dim checkpoint to {env.num_obs} obs (new input weights = 0)")
     runner.load(load_path, load_optimizer=load_opt)
+    if args.freeze_obs_normalizer:
+        from op3_rl.walking_distill import freeze_observation_normalizers
+        freeze_observation_normalizers(runner.alg.policy)
+        print("[train_ppo_mujoco] observation normalizers frozen")
     start_iteration = runner.current_learning_iteration
     print(f"[train_ppo_mujoco] resumed from {args.checkpoint} at iteration {start_iteration}")
     if args.reset_action_std is not None:
