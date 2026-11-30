@@ -25,8 +25,8 @@ TEACHER = dict(x_gain=0.8, ramp_s=0.0)
 SELECT_SEEDS, FINAL_SEEDS = (1000,), (7, 42, 123)
 
 
-def score(params, student, seeds):
-    runs = [ev.rollout(params, x, w, s, student=student) for x, w in ev.COMMANDS for s in seeds]
+def score(params, student, seeds, push=None):
+    runs = [ev.rollout(params, x, w, s, student=student, push_interval_s=push) for x, w in ev.COMMANDS for s in seeds]
     return summarize(runs)
 
 
@@ -51,13 +51,16 @@ def main() -> None:
     ap.add_argument("--dagger_steps", type=int, default=3000, help="env steps (x16 envs) per DAgger iteration")
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--pushes", action="store_true",
+                    help="random 10-30 N pushes about every 4 s while collecting data and in the selection and pushed scores")
     args = ap.parse_args()
     torch.set_num_threads(2)
     out = ROOT / "logs" / args.experiment
     out.mkdir(parents=True, exist_ok=False)
     params = WalkParams(**TEACHER)
+    push = 4.0 if args.pushes else None
     wd.set_seed(args.seed)
-    net, collector = wd.make_network(), wd.Collector(params)
+    net, collector = wd.make_network(), wd.Collector(params, push_interval_s=push)
     x = y = None
     rows = []
     for it in range(args.iterations + 1):
@@ -68,7 +71,7 @@ def main() -> None:
         loss = wd.train_actor(net, x, y, epochs=args.epochs, seed=args.seed + it)
         path = out / f"model_{it}.pt"
         torch.save({"model_state_dict": net.state_dict(), "iter": it, "teacher": TEACHER}, path)
-        s = score(params, ev.load_policy(path), SELECT_SEEDS)
+        s = score(params, ev.load_policy(path), SELECT_SEEDS, push)
         failed, q = ev.verdict(s), quality(s)
         rows.append((len(failed), q, it, s))
         falls_eval = sum(v["falls"] for v in s.values())
@@ -83,6 +86,10 @@ def main() -> None:
         s = score(params, None if it is None else ev.load_policy(out / f"model_{it}.pt"), FINAL_SEEDS)
         why = ev.verdict(s)
         report += ["", f"## {name}, seeds 7/42/123", table(s), "PASS" if not why else "FAIL: " + "; ".join(why)]
+        if args.pushes:
+            sp = score(params, None if it is None else ev.load_policy(out / f"model_{it}.pt"), FINAL_SEEDS, push)
+            report += ["", f"## {name}, seeds 7/42/123, with pushes", table(sp),
+                       f"falls {sum(v['falls'] for v in sp.values())} of {sum(v['n'] for v in sp.values())}"]
     report += ["", f"Selected checkpoint: model_{best}.pt"]
     (out / "report.md").write_text("\n".join(report) + "\n")
     print("\n".join(report), flush=True)

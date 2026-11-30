@@ -31,9 +31,10 @@ def make_network() -> ActorCritic:
 class Collector:
     """Runs several envs from the teacher's stance and labels every visited state with the teacher's action."""
 
-    def __init__(self, params: WalkParams, num_envs: int = 16, vx=(-0.2, 0.2), wz=(-0.2, 0.2), episode_steps: int = 400):
+    def __init__(self, params: WalkParams, num_envs: int = 16, vx=(-0.2, 0.2), wz=(-0.2, 0.2), episode_steps: int = 400,
+                 push_interval_s: float | None = None):
         self.env = OP3MujocoVecEnv(num_envs=num_envs, device="cpu", lin_vel_x_range=vx, ang_vel_z_range=wz,
-                                   gait_clock=True, gait_freq_hz=1.0 / params.period)
+                                   gait_clock=True, gait_freq_hz=1.0 / params.period, push_interval_s=push_interval_s)
         self.env.max_episode_length = episode_steps
         self.teacher = TeacherPolicy(self.env, params)
 
