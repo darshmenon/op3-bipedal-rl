@@ -179,6 +179,13 @@ class OP3MujocoVecEnv:
         yaw_drift_weight: float = 0.0,
         yaw_drift_tau_s: float = 1.0,
         reset_noise_scale: float = 0.02,
+        # stance_start: every episode starts standing in the classical controller's stance (op3_rl/walking_teacher.py)
+        # at gait time 0, instead of the default pose (which tilts the feet and topples at zero action). Needs
+        # gait_clock with gait_freq_hz = 1 / 0.6. False = unchanged.
+        stance_start: bool = False,
+        # teacher_weight: NEGATIVE value penalises mean squared distance between the policy's action and the classical
+        # controller's action for the same state (the controller is evaluated before each step). Same requirements.
+        teacher_weight: float = 0.0,
         # --- training-time randomization, all OFF by default so existing checkpoints/replays behave as before ---
         # command_resample_s: None keeps the old rule (one command per episode, held for the whole episode);
         # a number redraws the command every that many seconds of episode time.
@@ -220,6 +227,8 @@ class OP3MujocoVecEnv:
         self.gait_clock_weight = gait_clock_weight
         self.gait_swing_load_weight = gait_swing_load_weight
         self.reset_noise_scale = reset_noise_scale
+        self.stance_start = stance_start
+        self.teacher_weight = teacher_weight
         self.command_resample_s = command_resample_s
         self.lin_vel_y_range = lin_vel_y_range
         self.push_interval_s = push_interval_s
@@ -279,6 +288,12 @@ class OP3MujocoVecEnv:
         self._push_force = np.zeros((num_envs, 3), dtype=np.float64)
         self.pushes_applied = np.zeros(num_envs, dtype=np.int64)     # pushes started, per env (never reset)
 
+        self._teacher = None
+        self._teacher_actions = np.zeros((num_envs, self.num_actions))
+        if stance_start or teacher_weight != 0.0:
+            from op3_rl.walking_teacher import TeacherPolicy, WalkParams   # local: walking_teacher needs no env import
+            self._teacher = TeacherPolicy(self, WalkParams(x_gain=0.8, ramp_s=0.0))
+
         for i in range(num_envs):
             self._reset_idx(i)
 
@@ -307,6 +322,8 @@ class OP3MujocoVecEnv:
         d.xfrc_applied[:] = 0.0
         self._push_substeps_left[i] = 0
         self._schedule_push(i)
+        if self.stance_start:
+            self._teacher.place_in_stance(i)
 
     def _sample_command(self, i: int) -> None:
         # same draw order as before (x, then yaw) so a seeded default run is unchanged; y only drawn if it has a range
@@ -386,6 +403,8 @@ class OP3MujocoVecEnv:
         actions_np = self.actions.cpu().numpy()
         targets = self._default_pos[None, :] + _ACTION_SCALE * actions_np
 
+        if self.teacher_weight != 0.0:
+            self._teacher_actions = self._teacher.actions()      # for the state the policy just acted on
         rewards = np.zeros(self.num_envs, dtype=np.float64)
         dones = np.zeros(self.num_envs, dtype=bool)
         time_outs = np.zeros(self.num_envs, dtype=bool)
@@ -570,6 +589,10 @@ class OP3MujocoVecEnv:
             self._yaw_err_ema[i] += alpha * (base_ang_vel[2] - cmd[2] - self._yaw_err_ema[i])
             yaw_drift = float(abs(self._yaw_err_ema[i]))
 
+        teacher_gap = 0.0
+        if self.teacher_weight != 0.0:
+            teacher_gap = float(np.mean(np.square(action - self._teacher_actions[i])))
+
         leg_mirror = 0.0
         if self.leg_mirror_weight != 0.0:
             dev = joint_pos - self._default_pos
@@ -598,6 +621,7 @@ class OP3MujocoVecEnv:
             + self.progress_weight * progress
             + self.overshoot_weight * overshoot
             + self.yaw_drift_weight * yaw_drift
+            + self.teacher_weight * teacher_gap
             + -1.0 * undesired_contacts
             + -2.5 * flat_orientation_l2
             + -50.0 * float(terminated)

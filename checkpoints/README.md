@@ -49,6 +49,10 @@ traced from the repo alone. None of these checkpoints was trained with pushes.
 - Held-out check (seeds 7, 42, 123; 21 runs of 20 s; forward, backward and
   turning): 0 falls, 20/21 runs with both legs even; passed. It walks up to
   1.22x the commanded distance. Pushes not tested.
+- Limits: it is brittle. With random commands in [-0.2, 0.2] it fell in 5 of 16 envs within 10 s even with no
+  noise, and 10 to 17 of 16 with action noise of 0.01 to 0.03, so it cannot be fine-tuned with PPO exploration noise as
+  it is. With 10 to 30 N pushes every ~4 s it fell in 21 of 21 held-out runs (the classical controller did too).
+  DAgger iteration 5 of the same run fell in 2 of 16 envs at every noise level tried.
 - Replay: `python3 scripts/view_walking_teacher.py --policy checkpoints/op3_walk_mujoco_student_bc.pt`
 - Score: `python3 scripts/eval_walking_teacher.py --set x_gain=0.8 --set ramp_s=0 --policy checkpoints/op3_walk_mujoco_student_bc.pt`
 

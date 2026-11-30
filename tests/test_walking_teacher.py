@@ -85,3 +85,17 @@ def test_teacher_stance_stays_upright_and_default_pose_does_not():
     env.reset()
     fell = any(bool(env.step(torch.zeros(1, 20))[2][0]) for _ in range(150))
     assert fell, "the default pose now stands: reset_to_stance may no longer be needed"
+
+
+def test_stance_start_and_teacher_penalty():
+    import torch
+    env = me.OP3MujocoVecEnv(num_envs=2, device="cpu", lin_vel_x_range=(0.15, 0.15), ang_vel_z_range=(0.0, 0.0),
+                             gait_clock=True, gait_freq_hz=1.0 / 0.6, stance_start=True, teacher_weight=-1.0)
+    env.reset()
+    assert (env._phase == 0.5).all()
+    teacher_action = torch.from_numpy(env._teacher.actions()).float()
+    _, reward_same, done, _ = env.step(teacher_action)
+    env.reset()
+    _, reward_off, _, _ = env.step(teacher_action + 1.0)
+    assert not done.any()
+    assert (reward_same > reward_off).all()

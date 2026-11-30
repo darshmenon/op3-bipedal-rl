@@ -33,10 +33,11 @@ def load_policy(path):
     return lambda obs: net.act_inference(obs)
 
 
-def rollout(params: WalkParams, cmd_x: float, cmd_yaw: float, seed: int, steps: int = STEPS, student=None) -> dict:
+def rollout(params: WalkParams, cmd_x: float, cmd_yaw: float, seed: int, steps: int = STEPS, student=None,
+            push_interval_s: float | None = None) -> dict:
     np.random.seed(seed)
     env = OP3MujocoVecEnv(num_envs=1, device="cpu", lin_vel_x_range=(cmd_x, cmd_x), ang_vel_z_range=(cmd_yaw, cmd_yaw),
-                          gait_clock=True, gait_freq_hz=1.0 / params.period)
+                          gait_clock=True, gait_freq_hz=1.0 / params.period, push_interval_s=push_interval_s)
     env.reset()
     policy = TeacherPolicy(env, params)
     obs = policy.reset_to_stance()
@@ -87,6 +88,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--seeds", type=int, nargs="+", default=[7, 42, 123])
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="override a WalkParams field")
+    ap.add_argument("--pushes", action="store_true", help="random 10-30 N, 0.1 s pushes on the torso about every 4 s")
     ap.add_argument("--policy", help="score this checkpoint instead of the controller")
     args = ap.parse_args()
     torch.set_num_threads(1)
@@ -96,9 +98,9 @@ def main() -> int:
         ap.error(f"unknown parameter(s): {sorted(unknown)}")
     params = WalkParams(**over)
     student = load_policy(args.policy) if args.policy else None
-    runs = [rollout(params, x, w, s, student=student) for x, w in COMMANDS for s in args.seeds]
+    runs = [rollout(params, x, w, s, student=student, push_interval_s=4.0 if args.pushes else None) for x, w in COMMANDS for s in args.seeds]
     summary = summarize(runs)
-    who = args.policy or f"teacher, parameters: {over or 'ROBOTIS defaults'}"
+    who = ("with pushes: " if args.pushes else "") + args.policy if args.policy else f"teacher, parameters: {over or 'ROBOTIS defaults'}"
     print(f"{who}; seeds {args.seeds}")
     print("| x | yaw | falls | upright s | speed m/s | travel | heading err | imbalance | even |")
     print("|---|---|---|---|---|---|---|---|---|")

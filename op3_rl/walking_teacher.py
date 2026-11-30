@@ -206,8 +206,13 @@ class TeacherPolicy:
         self._stance = self.teacher.stance()
 
     def reset_to_stance(self, i: int = 0):
+        """`place_in_stance`, then return the new observations."""
+        self.place_in_stance(i)
+        return self.env.get_observations()
+
+    def place_in_stance(self, i: int = 0) -> None:
         """Place env i standing in the teacher's stance with the feet just above the floor, at the start of a gait
-        period. Returns the new observations."""
+        period."""
         env, m, d = self.env, self.env.model, self.env.datas[i]
         noise = np.random.uniform(-env.reset_noise_scale, env.reset_noise_scale, size=len(self._stance))
         d.qpos[env._joint_qpos_adr] = self._stance + noise
@@ -221,7 +226,7 @@ class TeacherPolicy:
         d.qpos[2] -= lowest - 0.001
         mujoco.mj_forward(m, d)
         env._phase[i] = 0.5          # gait time 0: both feet down
-        return env.get_observations()
+        self._gyro[i] = 0.0
 
     def actions(self) -> np.ndarray:
         env, T = self.env, self.teacher.p.period

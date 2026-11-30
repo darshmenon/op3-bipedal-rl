@@ -117,6 +117,13 @@ parser.add_argument(
     help="With --checkpoint: train this many more iterations from the loaded one, instead of counting up to "
     "--max_iterations (a loaded checkpoint carries its own iteration number, e.g. 59999).",
 )
+parser.add_argument("--stance_start", action="store_true",
+                    help="Start every episode in the classical controller's stance (needs --gait_clock, 1.6666667 Hz).")
+parser.add_argument("--teacher_weight", type=float, default=0.0,
+                    help="NEGATIVE value penalises distance from the classical controller's action. 0 = off.")
+parser.add_argument("--critic_warmup_iterations", type=int, default=0,
+                    help="With --checkpoint: train only the critic (and observation statistics) for this many "
+                    "iterations first, so an untrained value function cannot pull the loaded policy around.")
 args = parser.parse_args()
 
 env = OP3MujocoVecEnv(
@@ -132,6 +139,8 @@ env = OP3MujocoVecEnv(
     gait_clock=args.gait_clock,
     gait_freq_hz=args.gait_freq_hz,
     gait_clock_weight=args.gait_clock_weight,
+    stance_start=args.stance_start,
+    teacher_weight=args.teacher_weight,
     gait_swing_load_weight=args.gait_swing_load_weight,
     progress_weight=args.progress_weight,
     overshoot_weight=args.overshoot_weight,
@@ -220,6 +229,14 @@ if args.checkpoint:
     load_path, load_opt = args.checkpoint, True
     ckpt = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
     old_obs = ckpt["model_state_dict"]["actor.0.weight"].shape[1]
+    if "optimizer_state_dict" not in ckpt or "infos" not in ckpt:    # e.g. a distilled policy: weights only
+        import tempfile
+        ckpt.setdefault("infos", None)
+        ckpt.setdefault("iter", 0)
+        load_path = tempfile.NamedTemporaryFile(suffix=".pt", delete=False).name
+        torch.save(ckpt, load_path)
+        load_opt = False
+        print("[train_ppo_mujoco] checkpoint has no optimizer state: starting a fresh optimizer")
     if old_obs != env.num_obs:
         assert old_obs == 72 and env.num_obs == 74, f"cannot adapt a {old_obs}-dim checkpoint to {env.num_obs} obs"
         sd = ckpt["model_state_dict"]
@@ -250,6 +267,16 @@ remaining_iterations = max(max_iterations - start_iteration, 0)
 if remaining_iterations == 0:
     print(f"[train_ppo_mujoco] checkpoint already at/past max_iterations={max_iterations}; nothing to do.")
 else:
-    runner.learn(num_learning_iterations=remaining_iterations, init_at_random_ep_len=True)
+    warm = min(args.critic_warmup_iterations, remaining_iterations) if args.checkpoint else 0
+    if warm:
+        actor_params = list(runner.alg.policy.actor.parameters()) + [runner.alg.policy.std]
+        for prm in actor_params:
+            prm.requires_grad_(False)
+        print(f"[train_ppo_mujoco] critic warm-up: policy frozen for {warm} iterations")
+        runner.learn(num_learning_iterations=warm, init_at_random_ep_len=True)
+        for prm in actor_params:
+            prm.requires_grad_(True)
+        print("[train_ppo_mujoco] policy unfrozen")
+    runner.learn(num_learning_iterations=remaining_iterations - warm, init_at_random_ep_len=warm == 0)
 
 print(f"MuJoCo training run completed. Logs/checkpoints in: {log_dir}")
