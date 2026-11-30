@@ -38,6 +38,20 @@ traced from the repo alone. None of these checkpoints was trained with pushes.
   (66s, shorter take of the same), and `../demo/op3_backward_demo.mp4`
   (35s, backward command).
 
+## `op3_walk_mujoco_student_bc.pt`
+
+- Source: iteration 0 (behaviour cloning) of
+  `scripts/distill_walking_teacher.py`, copied from the classical controller in
+  `op3_rl/walking_teacher.py`. MuJoCo, 74 inputs (with the gait clock). Only
+  the policy network is trained; the critic is not.
+- Starts from the controller's standing stance, not the environment's default
+  pose.
+- Held-out check (seeds 7, 42, 123; 21 runs of 20 s; forward, backward and
+  turning): 0 falls, 20/21 runs with both legs even; passed. It walks up to
+  1.22x the commanded distance. Pushes not tested.
+- Replay: `python3 scripts/view_walking_teacher.py --policy checkpoints/op3_walk_mujoco_student_bc.pt`
+- Score: `python3 scripts/eval_walking_teacher.py --set x_gain=0.8 --set ramp_s=0 --policy checkpoints/op3_walk_mujoco_student_bc.pt`
+
 ## `op3_walk_isaac_best.pt`
 
 - Source: `logs/op3_walk_tiny_forward_low_undesired_contact/model_24500.pt`
