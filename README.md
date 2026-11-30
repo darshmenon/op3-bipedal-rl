@@ -1,17 +1,13 @@
 # ROBOTIS OP3 Bipedal Locomotion
 
-<p align="center"><img src="demo/op3_walk_demo.gif" alt="OP3 walking and push recovery in MuJoCo" width="320"></p>
+<p align="center"><img src="demo/op3_classical_walk.gif" alt="ROBOTIS classical controller: OP3 walking in MuJoCo" width="420"></p>
 
 PPO-based ROBOTIS OP3 walking in simulation, with a quick MuJoCo replay path
 and an Isaac Lab training track.
 
-> **Submission project.** This repository began as a submission for the RL
-> bipedal locomotion candidate task (`RL_BIPEDAL_LOCOMOTION_CANDIDATE_TASK.md`)
-> and is still being developed afterwards (push curriculum, randomization,
-> longer MuJoCo training). `FINAL_REPORT.md`, `TECHNICAL_SUMMARY.md` and
-> `SUBMISSION_FILES.md` describe the submitted state.
-
-**Contents:** [Demos](#demos) - [At a Glance](#at-a-glance) -
+**Contents:** [Demos](#demos) -
+[Classical Controller](#classical-walking-controller-robotis-op3_walking_module) -
+[At a Glance](#at-a-glance) -
 [Quick Setup](#quick-setup) - [Run & Teleop](#run-ppo-replay) -
 [Push Recovery](#push-recovery) - [MuJoCo Training](#mujoco-training) -
 [Isaac Lab](docs/ISAAC.md) - [Results](#checkpoint-results) -
@@ -31,6 +27,16 @@ Full-length videos (recorded in keyboard-teleop mode, see
 [backward, 35s](https://drive.google.com/file/d/1qzYIbD4tANC1o_OIVv5g-hXGavYLQWWD/view).
 Pushes are triggered live with the `p` key. The demos do not include a
 turning segment; see [Known Limitations](#known-limitations).
+
+## Classical Walking Controller: ROBOTIS `op3_walking_module`
+
+Python port of ROBOTIS' walking controller for the MuJoCo environment (forward,
+backward, turning). [Video](demo/op3_classical_walk.mp4).
+
+```bash
+python3 scripts/view_walking_teacher.py --vx 0.15 --wz 0.0
+python3 scripts/eval_walking_teacher.py --set x_gain=0.8 --set ramp_s=0
+```
 
 ## At a Glance
 
@@ -325,6 +331,9 @@ Isaac Lab:
 
 ## External Code / References
 
+- ROBOTIS' `op3_walking_module` and `op3_kinematics_dynamics`
+  ([ROBOTIS-OP3](https://github.com/ROBOTIS-GIT/ROBOTIS-OP3), Apache 2.0) -
+  ported to Python in `op3_rl/walking_teacher.py`.
 - ROBOTIS's official OP3 MuJoCo model (`robotis_mujoco_menagerie`) -
   source of the actuator PD gains (`stiffness`, `damping`,
   `effort_limit_sim`) used on both simulator tracks.
@@ -369,7 +378,7 @@ Isaac Lab:
 | `scripts/` | Training, replay, teleop, push tests, fallback |
 | `checkpoints/` | Exported replay-validated checkpoints |
 | `demo/` | Demo GIFs and videos |
-| `docs/` | Isaac Lab guide, TODO |
+| `docs/` | Isaac Lab guide, experiment notes |
 | `ROBOTIS-OP3-Common/` | Provided OP3 source model |
 | `third_party/mujoco_menagerie/robotis_op3/` | Vendored MuJoCo OP3 model |
 | `FINAL_REPORT.md` | Short final result |
