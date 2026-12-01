@@ -109,3 +109,17 @@ def test_gait_report_smoothness_of_a_sine():
     s = gait_report.smoothness(t, q)
     assert abs(s["max_speed"] - 0.1 * 2 * np.pi) < 0.01
     assert abs(s["max_acc"] - 0.1 * (2 * np.pi) ** 2) < 0.1
+
+
+def test_teacher_passes_the_written_bar_slow():
+    """The 21-run bar on seed 7 (about 1 min). Runs only with OP3_SLOW=1 so CI stays fast."""
+    import os
+    import pytest
+    if os.environ.get("OP3_SLOW") != "1":
+        pytest.skip("set OP3_SLOW=1 to run")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import eval_walking_teacher as ev
+    from checkpoint_keep_rule import summarize
+    params = wt.WalkParams()
+    runs = [ev.rollout(params, x, w, 7) for x, w in ev.COMMANDS]
+    assert ev.verdict(summarize(runs)) == []

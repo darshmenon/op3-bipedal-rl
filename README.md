@@ -376,6 +376,16 @@ Isaac Lab:
   imbalance, reward-shaping artifact, or something else); fixing it
   properly likely needs more training/reward tuning, not just replay.
 - No exported checkpoint was trained with pushes or domain randomization.
+- The classical walking controller and the policies copied from it do not recover from pushes. With 10-30 N pushes
+  on the torso about every 4 s, the controller, the behaviour cloning student, the DAgger students and the PPO
+  fine-tunes from the controller all fell in 21 of 21 runs (seeds 7/42/123, simulation). The controller's only balance
+  feedback is the gyro rate, with no tilt angle.
+- The behaviour cloning student is brittle: it walks in the nominal case but falls under small action noise. PPO
+  fine-tuning from the controller collapsed when the actor was unfrozen (not caused by the observation normalizer,
+  checked by swapping normalizer statistics), so none of those runs replaced the student.
+- The environment's default standing pose does not stand. With zero action the robot tips to about 50 degrees by
+  0.48 s and the episode ends at 0.62-0.70 s (3 seeds). The default is kept because saved checkpoints depend on it;
+  `stance_start=True` starts from the controller's stance instead.
 - The detailed training log and source `logs/` runs behind the checkpoint
   numbers are not included in this repository.
 - Isaac Lab is heavier to reproduce because it requires the full GPU Isaac Sim
