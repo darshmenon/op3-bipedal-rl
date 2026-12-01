@@ -99,3 +99,13 @@ def test_stance_start_and_teacher_penalty():
     _, reward_off, _, _ = env.step(teacher_action + 1.0)
     assert not done.any()
     assert (reward_same > reward_off).all()
+
+
+def test_gait_report_smoothness_of_a_sine():
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import gait_report
+    t = np.linspace(0.0, 2.0, 401)
+    q = np.stack([0.1 * np.sin(2 * np.pi * t), np.zeros_like(t)], axis=1)
+    s = gait_report.smoothness(t, q)
+    assert abs(s["max_speed"] - 0.1 * 2 * np.pi) < 0.01
+    assert abs(s["max_acc"] - 0.1 * (2 * np.pi) ** 2) < 0.1
