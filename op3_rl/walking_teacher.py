@@ -46,6 +46,7 @@ class WalkParams:
     balance_ankle_pitch: float = 0.9
     # additions for use in simulation
     balance_sign: float = 1.0          # 0 turns gyro feedback off
+    tilt_gain: float = 0.0             # >0 adds torso tilt angle (rad x gain) to the gyro rate before balance feedback; 0 = off
     x_gain: float = 1.0                # multiplies the open-loop step length derived from the commanded speed
     yaw_gain: float = 1.0
     ramp_s: float = 0.6                # blend from the standing stance into the gait
@@ -237,7 +238,11 @@ class TeacherPolicy:
             self._gyro[i] = rate if step == 0 else 0.4 * rate + 0.6 * self._gyro[i]   # ROBOTIS' low-pass
             vx, _, wz = env.commands[i].tolist()
             t = ((env._phase[i] + 0.5) % 1.0) * T
-            q = self.teacher.targets(t, vx, wz, *self._gyro[i])
+            feedback = self._gyro[i]
+            if self.teacher.p.tilt_gain:
+                down = self.env._quat_rotate_inverse(env.datas[i].qpos[3:7], np.array([0.0, 0.0, -1.0]))
+                feedback = feedback + self.teacher.p.tilt_gain * np.array([-down[1], down[0]])   # roll, pitch angle
+            q = self.teacher.targets(t, vx, wz, *feedback)
             blend = min(1.0, step * env.dt / self.teacher.p.ramp_s) if self.teacher.p.ramp_s else 1.0
             target = self._stance + blend * (q - self._stance)
             out[i] = (target - env._default_pos) / self.scale

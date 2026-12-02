@@ -123,3 +123,20 @@ def test_teacher_passes_the_written_bar_slow():
     params = wt.WalkParams()
     runs = [ev.rollout(params, x, w, 7) for x, w in ev.COMMANDS]
     assert ev.verdict(summarize(runs)) == []
+
+
+def test_tilt_gain_is_off_by_default_and_reacts_to_tilt():
+    import torch
+    env = me.OP3MujocoVecEnv(num_envs=1, device="cpu", lin_vel_x_range=(0.15, 0.15), ang_vel_z_range=(0.0, 0.0),
+                             gait_clock=True, gait_freq_hz=1.0 / 0.6)
+    env.reset()
+    plain = wt.TeacherPolicy(env, wt.WalkParams(ramp_s=0.0))
+    plain.reset_to_stance()
+    base = plain.actions().copy()
+    assert wt.WalkParams().tilt_gain == 0.0
+    tilted = wt.TeacherPolicy(env, wt.WalkParams(ramp_s=0.0, tilt_gain=5.0))
+    assert np.allclose(tilted.actions(), base)                      # upright: no tilt, same action
+    half = np.radians(8.0) / 2                                      # pitch the torso 8 degrees about y
+    env.datas[0].qpos[3:7] = (np.cos(half), 0.0, np.sin(half), 0.0)
+    assert not np.allclose(tilted.actions(), base)
+    assert np.allclose(plain.actions(), base, atol=1e-6)            # without the gain the tilt is ignored
