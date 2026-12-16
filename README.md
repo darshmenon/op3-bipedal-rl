@@ -25,8 +25,17 @@ Full-length videos (recorded in keyboard-teleop mode, see
 [push recovery, 112s](https://drive.google.com/file/d/1k79SAJhUePLvJHiLouJYHg3SCrTJ2YzH/view) -
 [push recovery, 66s](https://drive.google.com/file/d/1enJFVIh4-Als44BV-0pAoSJOC_-hRHo-/view) -
 [backward, 35s](https://drive.google.com/file/d/1qzYIbD4tANC1o_OIVv5g-hXGavYLQWWD/view).
-Pushes are triggered live with the `p` key. The demos do not include a
-turning segment; see [Known Limitations](#known-limitations).
+Pushes are triggered live with the `p` key. The three clips above have no
+turning segment; the side-by-side below does, see also [Known Limitations](#known-limitations).
+
+### Classical controller vs neural student, forward / backward / turning
+
+<p align="center"><img src="demo/op3_classical_vs_student.gif" alt="OP3 in MuJoCo: classical controller (left) and behaviour-cloned neural student (right), 8 s each of forward 0.15 m/s, backward 0.15 m/s and turning 0.2 rad/s" width="640"></p>
+
+Both controllers start from standing and stay upright through all three
+segments (24 s, MuJoCo, simulation only). [Video](demo/op3_classical_vs_student.mp4).
+Recorded with `scripts/record_walking_comparison.py --out demo/op3_classical_vs_student.mp4 "Classical controller=teacher" "Neural student=checkpoints/op3_walk_mujoco_student_bc.pt"`.
+Only one run per controller, so this shows the gait, not robustness.
 
 ## Classical Walking Controller: ROBOTIS `op3_walking_module`
 
