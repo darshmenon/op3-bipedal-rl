@@ -116,3 +116,20 @@ extend the physics test: `gait_clock=True`, mirrored env phase set to
 - `view_mujoco_policy.py` and `record_mujoco_demo.py` were not given a
   `--gait_clock` option in this change, so check them before making demos.
 - The new reward term and the 72-to-74 checkpoint padding have no tests.
+
+## Results (28 Nov 2026, MuJoCo, seeds 7, 42, 123)
+
+The 0.6 imbalance threshold above refers to the old instant-by-instant metric.
+The runs below were judged with `scripts/keep_rule.py` (world-frame travel,
+heading error and leg balance over 20 s), which is stricter.
+
+| run | outcome | reason |
+|---|---|---|
+| gaitwalk1 (model_8000) | withdrawn | Passed on body-frame speed and imbalance (0.036 vs old 0.603), but a world-frame check showed it walks in a small circle (heading change 1234 to 1366 deg in 20 s, ends 0.3 to 0.4 m from start). Also fell 3/3 walking backward. |
+| gaityaw1 (model_15999) | old kept | 3 falls vs 0; heading error 158 to 417 deg; only 2/21 runs upright, travelling and even. |
+| yaw2 (model_61000) | old kept | No falls, but heading error above the limit on 6 of 7 commands and 0/21 runs even; imbalance 0.546 against old 0.494. |
+
+The repo checkpoint was not replaced. Scoring: `scripts/score_gc.py`
+(`--compare CHECKPOINT` scores one checkpoint against the old one). It still
+uses `/home/asimov/retrain_op3` paths and the `.venv` interpreter, so edit those
+before running it elsewhere.
